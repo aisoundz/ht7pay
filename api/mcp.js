@@ -12,7 +12,7 @@
       again first, and it keeps the same one-time number, so a purchase that was already answered never comes back. */
 const { createHash, createHmac, randomBytes } = require('crypto');
 const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), CARD = require('../lib/card.js'), SHOP = require('../lib/shop.js');
-const UI = 'ui://ht7pay/purchase-8.html', OLD_UI = ['ui://ht7pay/purchase-7.html', 'ui://ht7pay/purchase-6.html', 'ui://ht7pay/purchase-5.html', 'ui://ht7pay/purchase-4.html', 'ui://ht7pay/purchase-3.html', 'ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+const UI = 'ui://ht7pay/purchase-9.html', OLD_UI = ['ui://ht7pay/purchase-8.html', 'ui://ht7pay/purchase-7.html', 'ui://ht7pay/purchase-6.html', 'ui://ht7pay/purchase-5.html', 'ui://ht7pay/purchase-4.html', 'ui://ht7pay/purchase-3.html', 'ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const cents = (v) => { const n = Math.round(Number(v) * 100); return Number.isFinite(n) && n > 0 && n <= 1e8 ? n : 0; };
@@ -68,6 +68,8 @@ async function decide(key, who, o, answer) {
 }
 /* Only a real price gets a store check. A made-up store has nothing to link to. */
 const shopOf = (real, store, link) => (real ? SHOP.check(store, link) : null);
+/* The card's picture: only for a real price, and only when the store's address fits its name. */
+const picOf = (shop) => { const k = AUTH.key('photo'); return k && shop && shop.ok ? { 'ht7pay/photo': `${AUTH.SITE}/api/photo?c=${seal(k, { t: 'photo', link: shop.url, x: Date.now() + 864e5 })}` } : {}; };
 const noteFor = (who) => async (r) => { if (LEDGER.on()) await LEDGER.note(who, r); };
 /* Checks one find and builds the card. p = { l: the sealed limit, a: the find, n: its one-time number }. */
 async function present(key, who, ui, p) {
@@ -80,9 +82,9 @@ async function present(key, who, ui, p) {
   const shop = shopOf(base.real, store, a.link), shopSay = !shop ? '' : shop.ok ? ` The store's address is ${shop.site}. HT7 Pay only compared it to the store's name, so don't call the store safe.` : ` ${shop.title} ${shop.text} Tell them this before they answer.`;
   const facts = SHOP.about(a.info, store, base.real), gone = facts && base.real ? [...facts.rows, ...facts.more].filter((r) => r[1] === 'Not listed').map((r) => r[0].toLowerCase()) : [];
   const factSay = !facts ? '' : facts.notes.map((x) => ` ${x.title} ${x.text}`).join('') + (gone.length ? ` Not listed: ${gone.join(', ')}. Tell them that, and don't guess.` : '');
-  const ask = { item: l.item, store, limit: l.limit, total, n, x: Date.now() + 18e5, parts, info: a.info, ...(base.real ? { real: true, link: a.link } : {}) }, show = { ...base, state: 'ask', ...(gap ? { gap } : {}), ...(shop ? { shop } : {}), ...(facts ? { about: facts } : {}) }, yes = { 'ht7pay/yes': seal(key, { ...ask, t: 'yes' }), ...(saved ? { 'ht7pay/off': flip(key, 'off', p) } : {}) };
+  const ask = { item: l.item, store, limit: l.limit, total, n, x: Date.now() + 18e5, parts, info: a.info, ...(base.real ? { real: true, link: a.link } : {}) }, show = { ...base, state: 'ask', ...(gap ? { gap } : {}), ...(shop ? { shop } : {}), ...(facts ? { about: facts } : {}) }, yes = { ...picOf(shop), 'ht7pay/yes': seal(key, { ...ask, t: 'yes' }), ...(saved ? { 'ht7pay/off': flip(key, 'off', p) } : {}) };
   await note({ kind: 'found', item: l.item, store, limit: l.limit, total, ...(gap ? { missing: gap.title } : {}) });
-  if (gap) return say(`${l.item} from ${store} is ${usd(total)} so far, but it isn't the final price.${warn}${shopSay}${factSay} The card is showing with no Yes button, and nothing can be approved yet. Get the full total from checkout, then call show_purchase again with the same limit_code. If you can't see checkout, tell the person that, and don't guess. ${NOTE}`, { ...show, state: 'part' }, saved ? { 'ht7pay/off': yes['ht7pay/off'] } : null);
+  if (gap) return say(`${l.item} from ${store} is ${usd(total)} so far, but it isn't the final price.${warn}${shopSay}${factSay} The card is showing with no Yes button, and nothing can be approved yet. Get the full total from checkout, then call show_purchase again with the same limit_code. If you can't see checkout, tell the person that, and don't guess. ${NOTE}`, { ...show, state: 'part' }, { ...picOf(shop), ...(saved ? { 'ht7pay/off': yes['ht7pay/off'] } : {}) });
   if (ui) return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn}${shopSay}${factSay} A card is showing with Yes and No. Stop here and let the person tap it. You can't approve it, and nothing is bought until they do. ${NOTE}`, show, yes);
   return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn}${shopSay}${factSay} If a card is showing, let the person tap Yes or No. If not, tell them about anything not included, ask "OK to buy?" and stop. Nothing is bought until they answer. ${NOTE}\nask_code: ${seal(key, { ...ask, t: 'ask' })}`, show, yes);
 }
@@ -151,7 +153,7 @@ async function answer(key, who, sid, m) {
     case 'tools/call': { let r; try { r = await call(key, who, ui, p.name, p.arguments || {}); } catch (e) { console.error('mcp', e.name, e.message); r = say('HT7 Pay couldn\'t reach its records, so nothing was approved. Try again in a minute.', { state: 'error', why: 'HT7 Pay couldn\'t reach its records, so nothing was approved. Try again in a minute.' }, null, true); } return r ? ok(r) : no(-32602, 'Unknown tool'); }
     case 'resources/list': return ok({ resources: [{ uri: UI, name: 'HT7 Pay card', mimeType: 'text/html;profile=mcp-app' }] });
     case 'resources/templates/list': return ok({ resourceTemplates: [] });
-    case 'resources/read': return p.uri === UI || OLD_UI.includes(p.uri) ? ok({ contents: [{ uri: p.uri, mimeType: 'text/html;profile=mcp-app', text: CARD, _meta: { ui: { csp: { resourceDomains: ['https://ht7pay.com'] }, prefersBorder: false } } }] }) : no(-32002, 'Not found');
+    case 'resources/read': return p.uri === UI || OLD_UI.includes(p.uri) ? ok({ contents: [{ uri: p.uri, mimeType: 'text/html;profile=mcp-app', text: CARD, _meta: { ui: { csp: { resourceDomains: ['https://ht7pay.com', AUTH.SITE] }, prefersBorder: false } } }] }) : no(-32002, 'Not found');
     default: return no(-32601, 'Method not found');
   }
 }

@@ -6,6 +6,9 @@
     "api/mcp.js": {
       "maxDuration": 10
     },
+    "api/photo.js": {
+      "maxDuration": 10
+    },
     "api/oauth.js": {
       "maxDuration": 10
     },
