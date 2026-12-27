@@ -4,7 +4,7 @@
       "maxDuration": 30
     },
     "api/mcp.js": {
-      "maxDuration": 10
+      "maxDuration": 30
     },
     "api/photo.js": {
       "maxDuration": 10
@@ -13,7 +13,10 @@
       "maxDuration": 10
     },
     "api/controls.js": {
-      "maxDuration": 15
+      "maxDuration": 30
+    },
+    "api/wallet.js": {
+      "maxDuration": 30
     }
   },
   "rewrites": [
@@ -58,8 +61,16 @@
       "destination": "/api/oauth?op=token"
     },
     {
+      "source": "/dashboard",
+      "destination": "/api/controls"
+    },
+    {
       "source": "/controls",
       "destination": "/api/controls"
+    },
+    {
+      "source": "/wallet/:op(connect|callback|disconnect)",
+      "destination": "/api/wallet?op=:op"
     }
   ]
 }
