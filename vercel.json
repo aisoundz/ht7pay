@@ -1,1 +1,1 @@
-{ "functions": { "api/plan.js": { "maxDuration": 30 } } }
+{ "functions": { "api/plan.js": { "maxDuration": 30 }, "api/mcp.js": { "maxDuration": 10 } }, "rewrites": [{ "source": "/connect/:key", "destination": "/api/mcp?key=:key" }] }

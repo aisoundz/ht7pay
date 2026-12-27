@@ -4,4 +4,5 @@ The site at https://ht7pay.com. A free tool that plans a month of bills, finds t
 
 - `say.js` understands what people type. `engine.js` does the money math. `app.js` runs the page.
 - `api/plan.js` is the live AI. It is in testing and only runs at `/?live`.
+- `api/mcp.js` is the practice connector for Claude, ChatGPT and Grok. `lib/card.js` is the card it shows. `lib/invites.js` says who can use it.
 - No tracking, no build step. Pushing to `main` updates the site.
