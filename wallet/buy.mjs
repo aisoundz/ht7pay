@@ -2,6 +2,7 @@
 /* HT7 Pay + Link, on your own computer. For the owner's first purchase.
      node buy.mjs          practice run. Link sends test details and charges nothing.
      node buy.mjs --real   real money. $25 at most.
+   Add --receipt CODE and --page STORE_PAGE to skip those two questions. Your private link is asked for once, then kept in ~/.ht7pay on this computer.
    It takes a receipt you approved in HT7 Pay, checks it is genuine, and asks Link for a one-time card for exactly that amount.
    You approve it in Link, you type the card in at the store, and the card file is deleted when you finish. No AI sees the card. */
 import { execFile } from 'node:child_process';
@@ -11,7 +12,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 const REAL = process.argv.includes('--real'), MAX = 2500, CLI = process.env.HT7_LINK_CLI || 'link-cli', SITE = process.env.HT7_SITE || 'https://ht7pay.vercel.app';
-const DIR = join(homedir(), '.ht7pay'), USED = join(DIR, 'used.json'), usd = (c) => '$' + (c / 100).toFixed(2);
+const given = (n) => { const i = process.argv.indexOf(n); return i > 0 && process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1].trim() : ''; };
+const DIR = join(homedir(), '.ht7pay'), KEY = join(DIR, 'key'), USED = join(DIR, 'used.json'), usd = (c) => '$' + (c / 100).toFixed(2);
 const stop = (m) => { console.log('\n' + m + '\n'); process.exit(1); };
 const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY }), lines = rl[Symbol.asyncIterator]();
 const ask = async (q, hide) => { process.stdout.write(q); const w = rl._writeToOutput; if (hide && process.stdin.isTTY) rl._writeToOutput = () => {}; const { value, done } = await lines.next(); rl._writeToOutput = w; if (hide) process.stdout.write('\n'); if (done) stop('Stopped. Nothing was bought.'); return value.trim(); };
@@ -24,16 +26,20 @@ let card = ''; const wipe = () => { if (card) rmSync(card, { force: true }); }; 
 try {
   console.log(REAL ? '\nHT7 Pay: REAL MONEY. $25 at most.' : '\nHT7 Pay: practice run. Nothing will be charged.');
   if (!(await link('auth', 'status')).authenticated) stop('Sign in to Link first. Run: link-cli auth login --client-name "HT7 Pay" --no-financial-insights');
-  const mine = (await ask('\n1. Paste your private HT7 Pay link (it stays hidden): ', true)).split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop();
-  const code = await ask('2. Paste the receipt code from HT7 Pay: ');
+  let kept = ''; try { kept = readFileSync(KEY, 'utf8').trim(); } catch {}
+  const mine = (kept || await ask('\n1. Paste your private HT7 Pay link (it stays hidden): ', true)).split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop();
+  const code = given('--receipt') || await ask('2. Paste the receipt code from HT7 Pay: ');
   const r = await fetch(`${SITE}/connect/${encodeURIComponent(mine)}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'check_receipt', arguments: { receipt_code: code } } }) });
-  if (r.status === 404) stop('That private link didn\'t work. Copy the whole thing and try again.');
+  if (r.status === 404) { rmSync(KEY, { force: true }); stop('That private link didn\'t work. Copy the whole thing and try again.'); }
+  if (r.ok && !kept) writeFileSync(KEY, mine, { mode: 0o600 });
   const said = (((await r.json()).result || {}).content || [{}])[0].text || ''; if (!said.startsWith('Genuine practice receipt ')) stop('HT7 Pay didn\'t make that receipt, or it was changed. Nothing was bought.');
   const o = JSON.parse(Buffer.from(code.split('.')[0], 'base64url'));   // safe to read now: HT7 Pay just confirmed nobody changed it
   if (Date.now() - Date.parse(o.at.replace('Z', ':00Z')) > 864e5) stop('That receipt is over a day old. Ask HT7 Pay again so the price is fresh.');
   if (used.includes(o.id)) stop('You already used that receipt. Each yes works once.');
   if (REAL && o.total > MAX) stop(`${usd(o.total)} is over the ${usd(MAX)} cap for real purchases.`);
-  let url; try { url = new URL(await ask('3. Paste the store page for the item: ')); } catch { stop('That isn\'t a web address.'); } if (url.protocol !== 'https:') stop('The store page has to start with https.');
+  let url; try { url = new URL(given('--page') || await ask('3. Paste the store page for the item: ')); } catch { stop('That isn\'t a web address.'); } if (url.protocol !== 'https:') stop('The store page has to start with https.');
+  const host = url.hostname.replace(/^www\./, ''); if (REAL && !o.site) stop('That receipt was for a made-up price, so it can\'t be used with real money.');
+  if (o.site && host !== o.site && !host.endsWith('.' + o.site)) stop(`Your yes was for ${o.site}, but that page is on ${host}. Nothing was bought.`);
   console.log(`\n   ${o.item}\n   From ${o.store} (${url.hostname})\n   Total ${usd(o.total)}, limit ${usd(o.limit)}\n   HT7 Pay order ${o.id}`);
   if ((await ask(`\n4. Does the store's checkout show exactly ${usd(o.total)}, with tax and shipping? Type yes or no: `)).toLowerCase() !== 'yes') stop('Then stop here. Go back to HT7 Pay with the full price, so your yes matches what you pay.');
   if (REAL && await ask('5. This is real money. Type BUY to ask Link for the card: ') !== 'BUY') stop('Stopped. Nothing was bought.');
