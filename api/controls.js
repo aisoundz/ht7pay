@@ -1,15 +1,16 @@
 /* The person's dashboard: answer what's waiting, see receipts, connect a wallet, set the daily limit, turn everything off or on.
    Agents can't open it. The only thing an agent can do here is turn HT7 Pay off, through its own tool. */
-const { seal, open } = require('../lib/seal.js'), { SITE, key, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), DASH = require('../lib/dash.js'), { decide } = require('./mcp.js');
+const { seal, open } = require('../lib/seal.js'), { SITE, key, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), REAL = require('../lib/real.js'), DASH = require('../lib/dash.js'), { decide } = require('./mcp.js');
 const HOURS = 12, one = (v) => (typeof v === 'string' ? v : ''), PATH = '/dashboard';
 const dollars = (v) => (one(v).trim() ? Math.round(Number(one(v).replace(/[$,\s]/g, '')) * 100) : NaN);
 
 async function gather(who) {
-  const [st, log, waiting, apps] = await Promise.all([LEDGER.state(who), LEDGER.recent(who, 100), LEDGER.waiting(who), LEDGER.apps(who)]), wallet = LINK.ready() ? await LINK.connected(who) : null;
+  const [st, log, waiting, apps, real, mac, orders] = await Promise.all([LEDGER.state(who), LEDGER.recent(who, 100), LEDGER.waiting(who), LEDGER.apps(who), REAL.mode(who), REAL.mac(who), REAL.all(who)]), wallet = LINK.ready() ? await LINK.connected(who) : null;
   const buys = log.filter((r) => r.kind === 'yes').slice(0, 20);
   if (wallet) await Promise.all(buys.slice(0, 3).map(async (b) => { b.link = await LINK.status(who, b.id).catch(() => null); }));
+  for (const b of buys) b.real = orders.find((o) => o.id === b.id);
   const last = Object.keys(apps).filter((a) => DASH.ASK[a]).sort((a, b) => apps[b] - apps[a])[0];
-  return { st, log: log.slice(0, 50), waiting, apps, wallet, buys, last };
+  return { st, log: log.slice(0, 50), waiting, apps, wallet, buys, last, real, mac, going: orders.find((o) => ['queued', 'asked', 'card'].includes(o.state)) || null };
 }
 
 module.exports = async (req, res) => {
@@ -27,11 +28,17 @@ module.exports = async (req, res) => {
     if (post) {
       const tell = (m) => set('ht7m', seal(key('session'), { t: 'flash', m, x: Date.now() + 6e4 }), 60);
       if (act === 'out') { set('ht7', '', 0); return go(); }
-      if (act === 'stop') await LEDGER.stop(who, 'you'); else if (act === 'start') await LEDGER.start(who);
+      if (act === 'mode') await REAL.setMode(who, one(body.mode) === 'real');
+      else if (act === 'stop') await LEDGER.stop(who, 'you'); else if (act === 'start') await LEDGER.start(who);
       else if (act === 'limit') { const n = dollars(body.limit); if (n >= 0 && n <= LEDGER.MAX_LIMIT) await LEDGER.setLimit(who, n); else tell('That limit didn\'t work, so nothing changed. Use a number like $250, up to $10,000.'); }
       else if (act === 'yes' || act === 'no') {
         const o = (await LEDGER.waiting(who)).find((x) => x.n === one(body.n)); if (!o) tell('That one was already answered, or it ran out. Nothing new was paid.');
-        else { const r = (await decide(who, o, act)).structuredContent; if (r.state === 'error') tell(r.why); }
+        else { const r = (await decide(who, o, act)).structuredContent; if (r.state === 'error') tell(r.why); else if (act === 'yes' && one(body.real) === '1') { const no = await REAL.start(who, { ...o, id: r.id, url: r.shop && r.shop.ok ? r.shop.url : '', site: r.shop && r.shop.site, product: r.product, at: Date.now() }); if (no) tell(no); } }
+      } else if (act === 'real') {      // an earlier yes, from the card in a chat
+        const b = (await LEDGER.recent(who, 100)).find((r) => r.genuine && r.kind === 'yes' && r.id === one(body.id)), no = b ? await REAL.start(who, { ...b, at: Date.parse(b.at) }) : 'We can\'t find that yes, so nothing was bought.'; if (no) tell(no);
+      } else if (act === 'bought' || act === 'quit') {
+        const o = await REAL.move(who, one(body.id), act === 'bought' ? 'bought' : 'stopped', act === 'bought' ? { order: one(body.order).replace(/[^\w #-]/g, '').trim().slice(0, 40) } : { why: 'You stopped it.' });
+        if (o) await LEDGER.note(who, { kind: act === 'bought' ? 'bought' : 'stopped real', id: o.id, item: o.item, store: o.store, total: o.total, by: 'you' }); else tell('That one already changed. Here\'s where it stands now.');
       } else if (act === 'ask') {
         const item = one(body.item).replace(/\s+/g, ' ').trim().slice(0, 120), max = dollars(body.max), to = Object.hasOwn(DASH.ASK, one(body.app)) && DASH.ASK[body.app];
         if (item && max > 0 && max <= LEDGER.MAX_LIMIT && to) return go(to + encodeURIComponent(`Use HT7 Pay. Buy ${item}, $${max / 100} max. Find a real store and price, and include the product link.`)); tell('Tell your agent what to buy and the most you\'ll pay, like $25.');

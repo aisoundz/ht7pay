@@ -69,7 +69,7 @@
       "destination": "/api/controls"
     },
     {
-      "source": "/wallet/:op(connect|callback|disconnect)",
+      "source": "/wallet/:op(connect|callback|disconnect|mac)",
       "destination": "/api/wallet?op=:op"
     }
   ]
