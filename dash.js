@@ -7,7 +7,7 @@
   var next = function () { clearTimeout(timer); if (!document.hidden) timer = setTimeout(look, Date.now() - began < 6e5 ? 4000 : 20000); };
   var look = function () {
     fetch('/dashboard?live=1', { credentials: 'same-origin' }).then(function (r) { if (r.status === 401) { location.reload(); throw 0; } if (!r.ok) throw 1; return r.json(); })
-      .then(function (d) { document.title = d.title; ['h', 'p', 'spent'].forEach(function (i) { if ($(i).textContent !== d[i]) $(i).textContent = d[i]; }); fill('live', d.live); fill('buys', d.buys); if ($('mac')) fill('mac', d.mac); next(); })
+      .then(function (d) { document.title = d.title; ['h', 'p', 'spent', 'more'].forEach(function (i) { if ($(i).textContent !== d[i]) $(i).textContent = d[i]; }); fill('live', d.live); fill('buys', d.buys); if ($('mac')) fill('mac', d.mac); next(); })
       .catch(function (e) { if (e !== 0) next(); });
   };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { began = Date.now(); look(); } else clearTimeout(timer); });

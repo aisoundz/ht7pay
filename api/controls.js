@@ -10,7 +10,7 @@ async function gather(who) {
   if (wallet) await Promise.all(buys.slice(0, 3).map(async (b) => { b.link = await LINK.status(who, b.id).catch(() => null); }));
   for (const b of buys) b.real = orders.find((o) => o.id === b.id);
   const last = Object.keys(apps).filter((a) => DASH.ASK[a]).sort((a, b) => apps[b] - apps[a])[0];
-  return { st, log: log.slice(0, 50), waiting, apps, wallet, buys, last, real, mac, going: orders.find((o) => ['queued', 'asked', 'card'].includes(o.state)) || null };
+  return { st, log: log.slice(0, 50), waiting, apps, wallet, buys, last, real, mac, orders, going: orders.find((o) => ['queued', 'asked', 'card'].includes(o.state)) || null };
 }
 
 module.exports = async (req, res) => {
