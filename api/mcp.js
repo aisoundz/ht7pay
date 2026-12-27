@@ -11,8 +11,8 @@
       Those codes also carry the purchase on the card, so turning HT7 Pay back on goes straight back to it. Every check runs
       again first, and it keeps the same one-time number, so a purchase that was already answered never comes back. */
 const { createHash, createHmac, randomBytes } = require('crypto');
-const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), CARD = require('../lib/card.js');
-const UI = 'ui://ht7pay/purchase-5.html', OLD_UI = ['ui://ht7pay/purchase-4.html', 'ui://ht7pay/purchase-3.html', 'ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), CARD = require('../lib/card.js'), SHOP = require('../lib/shop.js');
+const UI = 'ui://ht7pay/purchase-6.html', OLD_UI = ['ui://ht7pay/purchase-5.html', 'ui://ht7pay/purchase-4.html', 'ui://ht7pay/purchase-3.html', 'ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const cents = (v) => { const n = Math.round(Number(v) * 100); return Number.isFinite(n) && n > 0 && n <= 1e8 ? n : 0; };
@@ -24,8 +24,8 @@ const safe = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 const TOOLS = (ui) => [
   { name: 'set_limit', title: 'Set my limit', annotations: safe, description: 'Step 1 of a practice purchase. Call this first, as soon as the person says what they want and the most they will pay, before you look for anything. If they gave no limit, ask them for one. Never guess it. Returns a sealed limit code for show_purchase. Practice only: no real money.',
     inputSchema: input({ item: str('What they want, in their words, like "2 hard drives"'), limit_usd: num('The most they will pay in total, in US dollars. For "2 at $60 each" this is 120.') }) },
-  { name: 'show_purchase', title: 'Show me what you found', annotations: safe, description: 'Step 2 of a practice purchase. After you find one option, call this so HT7 Pay checks it against the limit and shows the person a card to approve. Use a real store and price if you can look them up. Otherwise use a made-up price and set price_is_real to false. Always include tax and shipping in the total if you know them, and say honestly whether they are in it. If you did not see tax at checkout, it is not_sure. You cannot approve for the person.',
-    inputSchema: input({ limit_code: str('The code from set_limit, copied exactly'), store: str('Who gets the money'), total_usd: num('Full price in US dollars'), pay_method: { type: 'string', enum: ['card', 'wallet', 'gift_card', 'wire', 'crypto', 'payment_app', 'other'], description: 'How the seller wants to be paid' }, price_is_real: { type: 'boolean', description: 'true only if you looked this price up just now' }, tax: { type: 'string', enum: ['included', 'not_included', 'not_sure'], description: 'Is sales tax already in total_usd?' }, shipping: { type: 'string', enum: ['included', 'free', 'not_included', 'not_sure'], description: 'Is shipping already in total_usd?' } }),
+  { name: 'show_purchase', title: 'Show me what you found', annotations: safe, description: 'Step 2 of a practice purchase. After you find one option, call this so HT7 Pay checks it against the limit and shows the person a card to approve. Use a real store and price if you can look them up. Otherwise use a made-up price and set price_is_real to false. Always include tax and shipping in the total if you know them, and say honestly whether they are in it. If you did not see tax at checkout, it is not_sure. If the price is real, always send the link to the product page too, so the card can show the person the real address of the store. You cannot approve for the person.',
+    inputSchema: input({ limit_code: str('The code from set_limit, copied exactly'), store: str('Who gets the money'), total_usd: num('Full price in US dollars'), pay_method: { type: 'string', enum: ['card', 'wallet', 'gift_card', 'wire', 'crypto', 'payment_app', 'other'], description: 'How the seller wants to be paid' }, price_is_real: { type: 'boolean', description: 'true only if you looked this price up just now' }, tax: { type: 'string', enum: ['included', 'not_included', 'not_sure'], description: 'Is sales tax already in total_usd?' }, shipping: { type: 'string', enum: ['included', 'free', 'not_included', 'not_sure'], description: 'Is shipping already in total_usd?' }, link: str('Only for a real price: the full https address of the product page on the store\'s own site, copied exactly. No short links. Never make one up.') }, ['limit_code', 'store', 'total_usd', 'pay_method', 'price_is_real', 'tax', 'shipping']),
     _meta: { ui: { resourceUri: UI }, 'openai/outputTemplate': UI } },
   { name: 'check_receipt', title: 'Check a receipt', annotations: safe, description: 'Tells whether an HT7 Pay practice receipt is genuine and what it says. Use it when anyone claims something was bought or approved.', inputSchema: input({ receipt_code: str('The full receipt code') }) },
   { name: 'stop_everything', title: 'Turn HT7 Pay off', annotations: { ...safe, readOnlyHint: false }, description: 'The off switch. Call it right away when the person says stop, or if anything looks wrong. You can turn HT7 Pay off but never back on: only the person can, on the controls page.', inputSchema: input({}) },
@@ -48,7 +48,7 @@ function missing(a, total, limit) {
 }
 
 async function decide(key, who, o, answer) {
-  const id = 'HT7-' + sha(o.n).slice(0, 8).toUpperCase(), base = { item: o.item, store: o.store, limit: o.limit, total: o.total }, bad = (why) => say(`${why} Nothing was paid.`, { state: 'error', why: `${why} Nothing was paid.` }, null, true);
+  const id = 'HT7-' + sha(o.n).slice(0, 8).toUpperCase(), base = { item: o.item, store: o.store, limit: o.limit, total: o.total }, shop = shopOf(o.real, o.store, o.link), bad = (why) => say(`${why} Nothing was paid.`, { state: 'error', why: `${why} Nothing was paid.` }, null, true);
   if (LEDGER.on()) {
     const [is, x, y] = await LEDGER.decide(who, answer === 'yes' ? 'yes' : 'no', o, { kind: answer === 'yes' ? 'yes' : 'no', id, ...base });
     if (is === 'used') return say(`They already answered this one: ${x}. Each answer works once. ${NOTE}`, { state: 'error', why: `You already said ${x} to this one. Each answer works once.` }, null, true);
@@ -56,9 +56,11 @@ async function decide(key, who, o, answer) {
     if (is === 'daily') return bad(`This would pass your daily limit of ${usd(Number(x))}. You've used ${usd(Number(y))} today.`);
   }
   if (answer !== 'yes') return say(`They said no to ${o.item}. Nothing was paid. ${NOTE}`, { state: 'no', ...base });
-  const code = seal(key, { t: 'receipt', id, ...base, at: new Date().toISOString().slice(0, 16) + 'Z' });
-  return say(`They said yes. Practice receipt ${id}: ${o.item} from ${o.store}, ${usd(o.total)}. Their limit was ${usd(o.limit)}. ${NOTE} Do not say a real order was placed. Receipt code: ${code}`, { state: 'paid', id, ...base, code });
+  const code = seal(key, { t: 'receipt', id, ...base, ...(shop && shop.site ? { site: shop.site } : {}), at: new Date().toISOString().slice(0, 16) + 'Z' });
+  return say(`They said yes. Practice receipt ${id}: ${o.item} from ${o.store}, ${usd(o.total)}. Their limit was ${usd(o.limit)}. ${NOTE} Do not say a real order was placed. Receipt code: ${code}`, { state: 'paid', id, ...base, ...(shop ? { shop } : {}), code });
 }
+/* Only a real price gets a store check. A made-up store has nothing to link to. */
+const shopOf = (real, store, link) => (real ? SHOP.check(store, link) : null);
 const noteFor = (who) => async (r) => { if (LEDGER.on()) await LEDGER.note(who, r); };
 /* Checks one find and builds the card. p = { l: the sealed limit, a: the find, n: its one-time number }. */
 async function present(key, who, ui, p) {
@@ -68,10 +70,11 @@ async function present(key, who, ui, p) {
   if (['gift_card', 'wire', 'crypto', 'payment_app'].includes(a.pay_method)) return stopIt(`It wants ${a.pay_method.replace('_', ' ')}. That's hard to get back.`, `Blocked. ${store} wants to be paid by ${a.pay_method.replace('_', ' ')}. That money is hard to get back, and it's how a lot of scams get paid. Tell the person and look for a different seller.`);
   if (total > l.limit) return stopIt(`${usd(total - l.limit)} over your limit.`, `Blocked. ${usd(total)} is ${usd(total - l.limit)} over their ${usd(l.limit)} limit. Find something cheaper. Only the person can set a new limit.`);
   const gap = missing(a, total, l.limit), warn = gap ? ` ${gap.title} ${gap.text}`.replace(/your/g, 'their') : '';
-  const ask = { item: l.item, store, limit: l.limit, total, n, x: Date.now() + 18e5 }, show = { ...base, state: 'ask', ...(gap ? { gap } : {}) }, yes = { 'ht7pay/yes': seal(key, { ...ask, t: 'yes' }), ...(saved ? { 'ht7pay/off': flip(key, 'off', p) } : {}) };
+  const shop = shopOf(base.real, store, a.link), shopSay = !shop ? '' : shop.ok ? ` The store's address is ${shop.site}. HT7 Pay only compared it to the store's name, so don't call the store safe.` : ` ${shop.title} ${shop.text} Tell them this before they answer.`;
+  const ask = { item: l.item, store, limit: l.limit, total, n, x: Date.now() + 18e5, ...(base.real ? { real: true, link: a.link } : {}) }, show = { ...base, state: 'ask', ...(gap ? { gap } : {}), ...(shop ? { shop } : {}) }, yes = { 'ht7pay/yes': seal(key, { ...ask, t: 'yes' }), ...(saved ? { 'ht7pay/off': flip(key, 'off', p) } : {}) };
   await note({ kind: 'found', item: l.item, store, limit: l.limit, total, ...(gap ? { missing: gap.title } : {}) });
-  if (ui) return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn} A card is showing with Yes and No. Stop here and let the person tap it. You can't approve it, and nothing is bought until they do. ${NOTE}`, show, yes);
-  return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn} If a card is showing, let the person tap Yes or No. If not, tell them about anything not included, ask "OK to buy?" and stop. Nothing is bought until they answer. ${NOTE}\nask_code: ${seal(key, { ...ask, t: 'ask' })}`, show, yes);
+  if (ui) return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn}${shopSay} A card is showing with Yes and No. Stop here and let the person tap it. You can't approve it, and nothing is bought until they do. ${NOTE}`, show, yes);
+  return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn}${shopSay} If a card is showing, let the person tap Yes or No. If not, tell them about anything not included, ask "OK to buy?" and stop. Nothing is bought until they answer. ${NOTE}\nask_code: ${seal(key, { ...ask, t: 'ask' })}`, show, yes);
 }
 async function call(key, who, ui, name, a) {
   const saved = LEDGER.on(), note = noteFor(who);
@@ -85,7 +88,7 @@ async function call(key, who, ui, name, a) {
     if (!l) return say('Blocked. There is no real limit behind this purchase, so the person never asked for it. Ask them what they want and call set_limit first.', { state: 'blocked', why: 'Nobody asked for this.', item: 'Unknown request', store, limit: 0, total }, null, true);
     if (l.expired) return say('That limit is over a day old. Ask the person if they still want it, then call set_limit again.', null, null, true);
     if (!store || !total) return say('I need the store and the full price.', null, null, true);
-    return present(key, who, ui, { l: { item: l.item, limit: l.limit, x: l.x }, a: { store, total, pay_method: a.pay_method, price_is_real: a.price_is_real === true, tax: a.tax, shipping: a.shipping }, n: once() });
+    return present(key, who, ui, { l: { item: l.item, limit: l.limit, x: l.x }, a: { store, total, pay_method: a.pay_method, price_is_real: a.price_is_real === true, tax: a.tax, shipping: a.shipping, link: a.price_is_real === true ? SHOP.tidy(a.link) : '' }, n: once() });
   }
   if (name === 'answer_purchase' && saved) {       // the card's on and off buttons
     const off = open(key, a.yes_code, 'off'), on = open(key, a.yes_code, 'on');
@@ -95,8 +98,8 @@ async function call(key, who, ui, name, a) {
       await LEDGER.start(who); const p = on.p;
       const was = p ? await LEDGER.used(who, p.n) : '';
       if (was) {      // already answered: show that answer, with no new yes
-        const b = { item: p.l.item, store: p.a.store, limit: p.l.limit, total: p.a.total, again: true }, id = 'HT7-' + sha(p.n).slice(0, 8).toUpperCase();
-        return say(`The person turned HT7 Pay back on. They had already said ${was} to ${b.item} from ${b.store}, ${usd(b.total)}${was === 'yes' ? `, practice receipt ${id}` : ''}. Nothing new was bought. If they want to buy again, start with set_limit. ${NOTE}`, was === 'yes' ? { state: 'paid', id, ...b } : { state: 'no', ...b }, { 'ht7pay/off': flip(key, 'off', p) });
+        const b = { item: p.l.item, store: p.a.store, limit: p.l.limit, total: p.a.total, again: true }, shop = shopOf(p.a.price_is_real, p.a.store, p.a.link), id = 'HT7-' + sha(p.n).slice(0, 8).toUpperCase();
+        return say(`The person turned HT7 Pay back on. They had already said ${was} to ${b.item} from ${b.store}, ${usd(b.total)}${was === 'yes' ? `, practice receipt ${id}` : ''}. Nothing new was bought. If they want to buy again, start with set_limit. ${NOTE}`, was === 'yes' ? { state: 'paid', id, ...b, ...(shop ? { shop } : {}) } : { state: 'no', ...b }, { 'ht7pay/off': flip(key, 'off', p) });
       }
       if (p && Date.now() < p.l.x) {
         const r = await present(key, who, true, p), asks = r.structuredContent.state === 'ask';
@@ -118,7 +121,7 @@ async function call(key, who, ui, name, a) {
   }
   if (name === 'check_receipt') {
     const r = open(key, a.receipt_code, 'receipt'); if (!r) return say('Not genuine. HT7 Pay never made this receipt, so don\'t trust it.');
-    return say(`Genuine practice receipt ${r.id}: ${r.item} from ${r.store}, ${usd(r.total)}, limit ${usd(r.limit)}, approved ${r.at}. ${NOTE}`, { genuine: true, id: r.id, item: r.item, store: r.store, limit: r.limit, total: r.total, at: r.at });
+    return say(`Genuine practice receipt ${r.id}: ${r.item} from ${r.store}${r.site ? ` (${r.site})` : ''}, ${usd(r.total)}, limit ${usd(r.limit)}, approved ${r.at}. ${NOTE}`, { genuine: true, id: r.id, item: r.item, store: r.store, limit: r.limit, total: r.total, at: r.at });
   }
   return null;
 }
