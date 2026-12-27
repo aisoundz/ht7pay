@@ -1,0 +1,9 @@
+/* A tiny stand-in for Upstash: takes the same HTTPS calls and runs them on a real local redis-server. */
+const net = require('net'), http = require('http'), { spawn } = require('child_process');
+module.exports = async (port = 6399) => {
+  const p = spawn('redis-server', ['--port', port, '--save', '', '--appendonly', 'no'], { stdio: 'ignore' }); await new Promise((r) => setTimeout(r, 700));
+  const parse = (b, i) => { const e = b.indexOf('\r\n', i); if (e < 0) return null; const t = b[i], l = b.slice(i + 1, e).toString(), n = e + 2; if (t === 43) return [l, n]; if (t === 45) return [new Error(l), n]; if (t === 58) return [Number(l), n]; if (t === 36) { const k = +l; if (k < 0) return [null, n]; return b.length < n + k + 2 ? null : [b.slice(n, n + k).toString(), n + k + 2]; } let c = n, o = []; for (let j = 0; j < +l; j++) { const r = parse(b, c); if (!r) return null; o.push(r[0]); c = r[1]; } return [+l < 0 ? null : o, c]; };
+  const run = (a) => new Promise((ok, no) => { const s = net.connect(port); let b = Buffer.alloc(0); s.on('error', no); s.on('data', (d) => { b = Buffer.concat([b, d]); const r = parse(b, 0); if (r) { s.end(); r[0] instanceof Error ? no(r[0]) : ok(r[0]); } }); s.write(`*${a.length}\r\n` + a.map((x) => `$${Buffer.byteLength(x)}\r\n${x}\r\n`).join('')); });
+  const srv = http.createServer((q, s) => { let b = ''; q.on('data', (d) => b += d).on('end', async () => { s.setHeader('content-type', 'application/json'); if (q.headers.authorization !== 'Bearer t') { s.statusCode = 401; return s.end('{"error":"no"}'); } try { s.end(JSON.stringify({ result: await run(JSON.parse(b)) })); } catch (e) { s.statusCode = 400; s.end(JSON.stringify({ error: e.message })); } }); });
+  await new Promise((r) => srv.listen(port + 1, r)); return { url: `http://127.0.0.1:${port + 1}`, run, stop: () => { srv.close(); p.kill(); } };
+};
