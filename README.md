@@ -6,5 +6,5 @@ The site at https://ht7pay.com. A free tool that plans a month of bills, finds t
 - `api/plan.js` is the live AI. It runs for everyone when `ANTHROPIC_API_KEY` is set in Vercel. Remove the key and the page goes back to the simple rules.
 - `api/mcp.js` is the practice connector for Claude, ChatGPT, Grok and Gemini. `api/oauth.js` is its sign-in, and needs `HT7PAY_SECRET` (32+ random characters) in the host's private settings. `lib/card.js` is the card it shows. `lib/invites.js` says who can use it.
 - `lib/store.js` and `lib/ledger.js` keep saved records and enforce one yes per purchase, the off switch and the daily limit. They need an Upstash Redis store connected in Vercel. `api/controls.js` is the person's own page at `/controls`.
-- Tests: `node test/sign-in.js` and `node test/safety.js` (needs redis-server).
+- Tests: `node test/practice.js`, `node test/sign-in.js` and `node test/safety.js` (needs redis-server).
 - No tracking, no build step. Pushing to `main` updates the site.

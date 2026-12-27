@@ -97,5 +97,15 @@ function say(text, now) {
   if (bills && !o.bills.length && !o.buys.length) return { ...o, kind: 'bills', asks: [], other: [], picked: named, hello: (OUT.find((x) => x[0].test(t)) || [0, ''])[1] };
   return o;
 }
-const api = { say, split, amount, BILLS: BILL_LIST.map((b) => b[0]) }; if (typeof module !== 'undefined') module.exports = api; else root.SAY = api;
+/* "Find a real phone case on spigen.com and include the link." This page can't look up stores, but it can still practice the purchase.
+   Takes out only the looking-up part, so the item and the price are planned like any other. */
+const SITE = /\s*\b(?:(?:on|from|at|in|through|via)\s+)?(?:https?:\/\/\S+|(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|net|org|co|io|shop|store)\b(?:\/\S*)?)/gi;
+const STORE = /\s+(?:on|from|at)\s+(?:amazon|walmart|best buy|target|ebay|etsy|costco|newegg|home depot|lowe'?s|ikea|apple|nike|spigen|wayfair|macy'?s|staples)\b(?! (?:gift )?card)/gi;
+const EXTRA = /(?:^|(?<=[.!?,;\n])\s*|\s+(?:and|then|with)\s+)(?:please\s+|also\s+|and\s+)*(?:(?:include|send|give|show|add|share|get)(?:\s+me)?\s+)(?:(?:the|a|its|real|product|store|page)\s+)*(?:links?|urls?|photos?|pictures?|website)\b[^.!?\n]*[.!?]?/gi;
+function practice(text) {
+  let t = String(text).replace(/[\u201c\u201d"]/g, ' ').replace(/^\s*(?:please\s+)?use ht7 ?pay\b[\s:,.!-]*(?:(?:to|and)\s+)?/i, '').replace(/\buse (?:a |an )?(?:made-?up|fake|practice)\b[^.!?\n]*[.!?]?/gi, ' '), looked = false;
+  if (BUY.test(t) && !INCOME.test(t)) { const was = t; t = t.replace(EXTRA, ' ').replace(SITE, '').replace(STORE, '').replace(/\b(buy|get|grab|order|find|need|want)(\s+me)?(\s+(?:a|an|the|some))?\s+real\s+/gi, '$1$2$3 '); looked = t !== was; }
+  t = t.replace(/[ \t]+/g, ' ').replace(/ ([.,!?])/g, '$1').trim(); return t ? { text: t, looked } : { text: String(text).trim(), looked: false };
+}
+const api = { say, practice, split, amount, BILLS: BILL_LIST.map((b) => b[0]) }; if (typeof module !== 'undefined') module.exports = api; else root.SAY = api;
 })(this);

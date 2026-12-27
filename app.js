@@ -4,12 +4,13 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => '&#' + c.charCodeAt(0) +
 const usd = (c) => (c < 0 ? '-$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const date = (n) => n === 0 ? 'Today' : H.addDays(new Date(), n).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, low = (s) => /^[A-Z][a-z]/.test(s) && !/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
-const PLACES = [[/tire|brake|battery|oil/i, 'Look at warehouse clubs and local tire shops.'], [/drive|laptop|phone|tablet|\btv\b|monitor|camera|headphone|ps5|console|macbook|ipad|computer/i, 'Look at the maker\'s refurbished store and open-box deals.'], [/shoe|shirt|coat|jacket|dress|pants|clothes/i, 'Look at outlets and end-of-season racks.'], [/couch|sofa|bed|mattress|desk|chair|table/i, 'Look at floor models and local resale.'], [/flight|hotel/i, 'Compare first, then book on the airline or hotel\'s own site.'], [/grocer|food/i, 'Store brands and discount grocers go furthest.']];
+const PLACES = [[/\b(case|cover|charger|cable|screen protector)s?\b/i, 'Check that it fits your exact model.'], [/tire|brake|battery|oil/i, 'Look at warehouse clubs and local tire shops.'], [/drive|laptop|phone|tablet|\btv\b|monitor|camera|headphone|ps5|console|macbook|ipad|computer/i, 'Look at the maker\'s refurbished store and open-box deals.'], [/shoe|shirt|coat|jacket|dress|pants|clothes/i, 'Look at outlets and end-of-season racks.'], [/couch|sofa|bed|mattress|desk|chair|table/i, 'Look at floor models and local resale.'], [/flight|hotel/i, 'Compare first, then book on the airline or hotel\'s own site.'], [/grocer|food/i, 'Store brands and discount grocers go furthest.']];
 const where = (n) => (PLACES.find((p) => p[0].test(n)) || [0, ''])[1];
 const API = 'https://ht7pay.vercel.app/api/plan'; let live = false;
-let R, said = '', price = {}, budget = 0, items = [], timer = 0, run = 0;
+let R, looked = false, said = '', price = {}, budget = 0, items = [], timer = 0, run = 0;
 
 const show = (title, lead, rows, notes) => {
+  if (looked) { lead = ('I can\'t look up real stores here, so let\'s practice with a made-up one. ' + (lead || '')).trim(); notes = (notes || '').replace(/I can't look up real stores[^.]*\.\s*/i, ''); }
   $('plan').hidden = false; $('pay').hidden = true; run++; clearTimeout(timer); $('title').textContent = title; $('lead').textContent = lead; $('lead').hidden = !lead; $('notes').textContent = notes || ''; $('notes').hidden = !notes;
   $('list').innerHTML = rows.map((r) => `<li class="${r.hot ? 'hot' : r.in ? 'in' : ''}"><b>${esc(r.name)}</b><span class="amt">${r.in ? '+' : ''}${r.amt ? usd(r.amt) : ''}</span>${r.why ? `<span class="why">${esc(r.why)}</span>` : ''}</li>`).join('');
   items = rows.filter((r) => r.pay); $('ok').hidden = !items.length;
@@ -58,7 +59,8 @@ function build() {
   if (s.weekly) notes.unshift(`I set aside ${usd(s.weekly)} a week for everyday spending.`); show(a, b, rows, notes.join(' '));
 }
 $('type').onsubmit = (e) => { e.preventDefault(); const t = $('say').value.trim(); if (!t) { $('say').focus(); return; } $('say').blur(); make(t); };
-async function make(t) {
+async function make(typed) {
+  const p = SAY.practice(typed), t = p.text; looked = p.looked;
   const b = $('go'), q = $('ask').querySelector('button'); let r = null; said = t; price = {}; budget = 0;
   const own = SAY.say(t, new Date()), easy = own.kind === 'bills';   // no need to ask the AI for this one
   if (live && !easy) { b.disabled = true; b.textContent = 'Making your plan...'; if (q) { q.disabled = true; q.textContent = 'Making your plan...'; }
