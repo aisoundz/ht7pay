@@ -93,7 +93,12 @@ async function call(key, who, ui, name, a) {
     if (off) { await LEDGER.stop(who, 'you'); return say('The person turned HT7 Pay off. Nothing can be approved until they turn it back on.', { state: 'off', why: 'HT7 Pay is turned off.' }, { 'ht7pay/on': flip(key, 'on', off.p) }); }
     if (on) {
       await LEDGER.start(who); const p = on.p;
-      if (p && Date.now() < p.l.x && !(await LEDGER.used(who, p.n))) {
+      const was = p ? await LEDGER.used(who, p.n) : '';
+      if (was) {      // already answered: show that answer, with no new yes
+        const b = { item: p.l.item, store: p.a.store, limit: p.l.limit, total: p.a.total, again: true }, id = 'HT7-' + sha(p.n).slice(0, 8).toUpperCase();
+        return say(`The person turned HT7 Pay back on. They had already said ${was} to ${b.item} from ${b.store}, ${usd(b.total)}${was === 'yes' ? `, practice receipt ${id}` : ''}. Nothing new was bought. If they want to buy again, start with set_limit. ${NOTE}`, was === 'yes' ? { state: 'paid', id, ...b } : { state: 'no', ...b }, { 'ht7pay/off': flip(key, 'off', p) });
+      }
+      if (p && Date.now() < p.l.x) {
         const r = await present(key, who, true, p), asks = r.structuredContent.state === 'ask';
         return { ...r, content: [{ type: 'text', text: asks ? `The person turned HT7 Pay back on. Their card went back to ${p.l.item} from ${p.a.store}, ${usd(p.a.total)}, with Yes and No. Don't call show_purchase again for it. Let them tap. ${NOTE}` : `The person turned HT7 Pay back on. ${r.content[0].text}` }] };
       }
