@@ -16,7 +16,11 @@ const c = require('crypto'), R = require('path').join(__dirname, '..') + '/';
   s = await show(20, 30); ok('no', st(await tap(s, 'no')) === 'no'); ok('no then yes refused', st(await tap(s)) === 'error');
   await L.setLimit(who, 10000); const a = await show(40, 50), b = await show(45, 50); const two = await Promise.all([tap(a), tap(b)]); ok('two different buys cannot both pass the daily limit', two.filter((r) => st(r) === 'paid').length === 1);
   ok('over daily is blocked early', st(await show(60, 80)) === 'blocked');
-  await L.setLimit(who, 100000); s = await show(10, 20); await T('stop_everything'); ok('off beats a waiting yes', st(await tap(s)) === 'error'); ok('off blocks a new ask', (await T('set_limit', { item: 'x', limit_usd: 5 })).isError);
+  await L.setLimit(who, 100000); s = await show(10, 20); await T('stop_everything'); ok('off beats a waiting yes', st(await tap(s)) === 'error'); 
+  const flip = (c, answer = 'yes') => T('answer_purchase', { yes_code: c, answer }); let o = await show(10, 20); ok('off: card has the on button, no yes', st(o) === 'off' && o._meta['ht7pay/on'] && !o._meta['ht7pay/yes']); ok('the on code is not in the text', !JSON.stringify([o.content, o.structuredContent]).includes(o._meta['ht7pay/on']));
+  ok('off code cannot turn on', st(await flip(s._meta['ht7pay/off'])) === 'off' && (await L.state(who)).stopped); ok('a yes code cannot turn on', st(await flip(s._meta['ht7pay/yes'])) === 'error' && (await L.state(who)).stopped);
+  const lc = await lim(5); await flip(lc); ok('a limit code cannot turn on', (await L.state(who)).stopped); await T('person_said', { ask_code: o._meta['ht7pay/on'], answer: 'yes', their_exact_words: 'on' }); ok('typed words cannot turn on', (await L.state(who)).stopped);
+  ok('card turns on', st(await flip(o._meta['ht7pay/on'])) === 'on' && !(await L.state(who)).stopped); o = await show(10, 20); ok('card turns off', st(await flip(o._meta['ht7pay/off'])) === 'off' && (await L.state(who)).stopped);
   // controls page
   const SITE = 'https://ht7pay.vercel.app', P = (body, cookie, origin = SITE) => call(ctl, { body, headers: { origin, cookie } });
   ok('locked without sign in', /Open my controls/.test((await call(ctl, { method: 'GET' })).body)); ok('wrong link', (await P({ do: 'in', invite: 'z'.repeat(40) })).status === 401);
