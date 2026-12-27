@@ -10,7 +10,7 @@
       Like a yes, the card's on and off codes go only to the card, never into the text the AI reads. */
 const { createHash, createHmac, randomBytes } = require('crypto');
 const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), CARD = require('../lib/card.js');
-const UI = 'ui://ht7pay/purchase-2.html', OLD_UI = 'ui://ht7pay/purchase-1.html', TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+const UI = 'ui://ht7pay/purchase-3.html', OLD_UI = ['ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const cents = (v) => { const n = Math.round(Number(v) * 100); return Number.isFinite(n) && n > 0 && n <= 1e8 ? n : 0; };
@@ -114,7 +114,7 @@ async function answer(key, who, sid, m) {
     case 'tools/call': { let r; try { r = await call(key, who, ui, p.name, p.arguments || {}); } catch (e) { console.error('mcp', e.name, e.message); r = say('HT7 Pay couldn\'t reach its records, so nothing was approved. Try again in a minute.', { state: 'error', why: 'HT7 Pay couldn\'t reach its records, so nothing was approved. Try again in a minute.' }, null, true); } return r ? ok(r) : no(-32602, 'Unknown tool'); }
     case 'resources/list': return ok({ resources: [{ uri: UI, name: 'HT7 Pay card', mimeType: 'text/html;profile=mcp-app' }] });
     case 'resources/templates/list': return ok({ resourceTemplates: [] });
-    case 'resources/read': return p.uri === UI || p.uri === OLD_UI ? ok({ contents: [{ uri: p.uri, mimeType: 'text/html;profile=mcp-app', text: CARD, _meta: { ui: { csp: { resourceDomains: ['https://ht7pay.com'] }, prefersBorder: false } } }] }) : no(-32002, 'Not found');
+    case 'resources/read': return p.uri === UI || OLD_UI.includes(p.uri) ? ok({ contents: [{ uri: p.uri, mimeType: 'text/html;profile=mcp-app', text: CARD, _meta: { ui: { csp: { resourceDomains: ['https://ht7pay.com'] }, prefersBorder: false } } }] }) : no(-32002, 'Not found');
     default: return no(-32601, 'Method not found');
   }
 }
