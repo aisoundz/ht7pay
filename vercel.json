@@ -4,13 +4,16 @@
       "maxDuration": 30
     },
     "api/mcp.js": {
-      "maxDuration": 10
+      "maxDuration": 30
     },
     "api/oauth.js": {
       "maxDuration": 10
     },
     "api/controls.js": {
       "maxDuration": 15
+    },
+    "api/wallet.js": {
+      "maxDuration": 30
     }
   },
   "rewrites": [
@@ -57,6 +60,10 @@
     {
       "source": "/controls",
       "destination": "/api/controls"
+    },
+    {
+      "source": "/wallet/:op(connect|callback|disconnect)",
+      "destination": "/api/wallet?op=:op"
     }
   ]
 }
