@@ -7,14 +7,16 @@ const seen = new Map(); let day = '', total = 0;
 
 const str = { type: 'string' }, num = { type: 'number' }, bool = { type: 'boolean' };
 const obj = (p) => ({ type: 'object', properties: p, required: Object.keys(p), additionalProperties: false }), list = (p) => ({ type: 'array', items: obj(p) });
+const BILLS = ['Rent', 'Mortgage', 'Phone bill', 'Power bill', 'Internet bill', 'Water bill', 'Car payment', 'Insurance', 'Credit card', 'Student loan'];   // same names as say.js
 const SCHEMA = obj({
-  type: { type: 'string', enum: ['money', 'project', 'question', 'decline'] },
+  type: { type: 'string', enum: ['money', 'project', 'bills', 'question', 'decline'] },
   reply: str,
   money: obj({ in_bank: { type: ['number', 'null'] }, everyday_per_week: num,
     paydays: list({ amount: num, every: { type: 'string', enum: ['weekly', 'biweekly', 'twice', 'monthly', 'once'] }, next_date: str }),
     bills: list({ name: str, amount: num, day_of_month: num, date_could_move: bool }),
     buys: list({ name: str, total_amount: num, need: bool, by_date: str }) }),
   project: obj({ name: str, place: str, budget: num, budget_was_given: bool, steps: list({ name: str, share_percent: num, why: str }) }),
+  bills_named: { type: 'array', items: { type: 'string', enum: BILLS } },
   notes: { type: 'array', items: str }
 });
 const RULES = (today) => `You read what a person typed into HT7 Pay, a free tool that teaches agentic payments with play money, and turn it into a payment plan. Today is ${today}. Nothing is really bought or paid.
@@ -22,6 +24,7 @@ const RULES = (today) => `You read what a person typed into HT7 Pay, a free tool
 Pick one type:
 - "money": they gave bills, income, or specific things to buy WITH amounts. Fill in "money". in_bank is null if they did not say. Dates are YYYY-MM-DD, "" if none. total_amount covers all units (2 drives at $60 each is 120). "need" is true if they need it. Only use amounts they gave. If a date is missing for a bill use day 1, and for a payday use the next Friday, and say so in notes.
 - "project": something bigger to put on, plan or save for (an event, trip, move, repair, business, or a goal like saving money or paying off debt). Fill in "project" with 4 to 9 steps in the order to PAY them, shares adding to 100. Put anything that must be checked or approved first at the top, such as permits, insurance or who really owns the place. The last step is always "Keep for surprises". Each "why" is one short, useful sentence for their exact situation. If no budget was given, choose a sensible starting one and set budget_was_given false. name is one to three lowercase words, like "warehouse concert". place is a city they named, or "".
+- "bills": they want their bills found, sorted or paid but gave no amounts. You cannot see anyone's bills, so never guess amounts. List any they named in bills_named. reply is one short friendly line about what they said they are doing, like "Enjoy the movie.", or "".
 - "question": you truly cannot make a useful plan without one fact. Put ONE short question in reply. Prefer making a plan over asking. If they want one thing with no price, ask the most they would pay.
 - "decline": illegal, harmful, gambling, picking investments, or nothing to do with money or planning. Say so kindly in one or two sentences in reply.
 
@@ -35,6 +38,7 @@ const cut = (s, n) => String(s == null ? '' : s).replace(/\s*\u2014\s*/g, ', ').
 const cash = (v) => { const n = Math.round(Number(v) * 100); return n > 0 && n < 1e10 ? n : 0; };
 const date = (s) => /^\d{4}-\d\d-\d\d$/.test(s) ? s : '';
 function tidy(r) {
+  r.type = String(r.type).toLowerCase();   // the AI can change the capitals
   const notes = (r.notes || []).slice(0, 3).map((x) => cut(x, 200)).filter(Boolean);
   if (r.type === 'money') {
     const m = r.money || {}, o = { kind: 'money', have: m.in_bank == null ? null : Math.max(0, Math.round(m.in_bank * 100)), weekly: cash(m.everyday_per_week), asks: [], other: [], notes,
@@ -47,6 +51,7 @@ function tidy(r) {
     const p = r.project || {}, s = (p.steps || []).slice(0, 10).map((x) => [cut(x.name, 50), Math.max(0, Number(x.share_percent) || 0), cut(x.why, 220)]).filter((x) => x[0] && x[1]), sum = s.reduce((a, x) => a + x[1], 0), t = cash(p.budget);
     if (s.length < 2 || !t) return null; return { kind: 'job', name: cut(p.name, 40).toLowerCase() || 'project', where: cut(p.place, 40), total: t, guessed: !p.budget_was_given, items: s.map((x) => [x[0], x[1] * 100 / sum, x[2]]), notes };
   }
+  if (r.type === 'bills') return { kind: 'bills', have: null, weekly: 0, pays: [], bills: [], buys: [], asks: [], other: [], notes: [], picked: BILLS.filter((b) => (r.bills_named || []).some((x) => String(x).toLowerCase() === b.toLowerCase())), hello: cut(r.reply, 60) };
   const say = cut(r.reply, 400); return say ? { kind: r.type === 'question' ? 'question' : 'decline', say } : null;
 }
 
@@ -63,7 +68,7 @@ module.exports = async (req, res) => {
   const local = date(String((req.body || {}).today || '')) || d, wd = new Date(local + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(20000), headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system: RULES(wd + ', ' + local), messages: [{ role: 'user', content: text }], output_config: { format: { type: 'json_schema', schema: SCHEMA } } }) });
+      body: JSON.stringify({ model: MODEL, max_tokens: 3000, system: RULES(wd + ', ' + local), messages: [{ role: 'user', content: text }], output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } } }) });
     if (!r.ok) { console.error('claude', r.status, ((await r.json().catch(() => ({}))).error || {}).type); return send(502, { error: 'ai' }); }
     const j = await r.json(), out = tidy(JSON.parse((j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('')));
     return out ? send(200, out) : send(502, { error: 'shape' });

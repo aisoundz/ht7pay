@@ -60,10 +60,11 @@ function build() {
 $('type').onsubmit = (e) => { e.preventDefault(); const t = $('say').value.trim(); if (!t) { $('say').focus(); return; } $('say').blur(); make(t); };
 async function make(t) {
   const b = $('go'), q = $('ask').querySelector('button'); let r = null; said = t; price = {}; budget = 0;
-  if (live) { b.disabled = true; b.textContent = 'Making your plan...'; if (q) { q.disabled = true; q.textContent = 'Making your plan...'; }
+  const own = SAY.say(t, new Date()), easy = own.kind === 'bills';   // no need to ask the AI for this one
+  if (live && !easy) { b.disabled = true; b.textContent = 'Making your plan...'; if (q) { q.disabled = true; q.textContent = 'Making your plan...'; }
     try { const x = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t, today: H.iso(new Date()) }), signal: AbortSignal.timeout(25000) }); if (x.ok) r = await x.json(); } catch {}
     b.disabled = false; b.textContent = 'Make my plan'; }
-  R = r && r.kind ? r : SAY.say(t, new Date()); build(); $('plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); $('title').focus({ preventScroll: true });
+  R = r && r.kind ? r : own; build(); $('plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); $('title').focus({ preventScroll: true });
 }
 /* Live AI is in testing: it only runs at ht7pay.com/?live. For everyone else nothing leaves this device. */
 if (/[?&]live\b/.test(location.search)) fetch(API).then((r) => r.json()).then((j) => { if (!j.ready) return; live = true; $('fine').textContent = 'Practice only. Nothing is really paid. What you type goes to Claude, the AI that makes your plan. We don\'t save it. Leave out account numbers.'; $('how').textContent = 'AI can make mistakes. It\'s for learning, not financial advice.'; }).catch(() => {});
