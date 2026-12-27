@@ -75,11 +75,11 @@ function chart(empty) {
   const area = path(P.after) + `V${y(0)}H${x(0)}Z`, lowx = x(P.lowAfter.day), end = lowx > W * .6, bad = P.lowAsIs.amt < 0, bx = x(P.lowAsIs.day);
   s.innerHTML = `<path d="${area}" fill="#000"/><path d="${path(P.asIs)}" fill="none" stroke="#D30C19" stroke-width="3.5"/><path d="M${l} ${y(0)}H${W - r}" stroke="#000" stroke-width="1.5"/>`
     + [0, 15, 30, 45].map((d) => `<text x="${x(d)}" y="${H - 8}" text-anchor="${d === 0 ? 'start' : d === 45 ? 'end' : 'middle'}">${date(d)}</text>`).join('')
-    + `<text x="${l}" y="18">${usd(Math.round(hi / 100) * 100)} at the highest</text>` + (bad ? `<circle cx="${bx}" cy="${y(P.lowAsIs.amt)}" r="6" fill="#D30C19"/><text x="${bx + (bx > W * .6 ? -12 : 12)}" y="${Math.min(H - bt - 2, y(P.lowAsIs.amt) + 5)}" text-anchor="${bx > W * .6 ? 'end' : 'start'}" fill="#a80a14" font-weight="600">${usd(P.lowAsIs.amt)}</text>` : '');
+    + `<text x="${l}" y="18">${usd(Math.round(hi / 100) * 100)} at the highest</text>` + (bad ? `<circle cx="${bx}" cy="${y(P.lowAsIs.amt)}" r="6" fill="#D30C19"/><text x="${bx + (bx > W * .6 ? -12 : 12)}" y="${Math.min(H - bt - 2, y(P.lowAsIs.amt) + 5)}" text-anchor="${bx > W * .6 ? 'end' : 'start'}" fill="#a80a14" font-weight="600" stroke="#E2E3E3" stroke-width="6" paint-order="stroke">${usd(P.lowAsIs.amt)}</text>` : '');
   $('chartd').textContent = `Black: your balance with the plan, never under ${usd(P.lowAfter.amt)}. Red: paying on every due date and buying the whole list today, which drops to ${usd(P.lowAsIs.amt)}.`;
 }
 function shop() {
-  const L = P.shop; $('shoplead').textContent = !L.length ? 'Add something to buy above and it will tell you the safe day and the safe price.' : P.gap ? 'Bills come first. While you\'re short, it holds anything that would make the gap worse.' : 'Bills come first, then needs, then wants. Each one gets a safe day and the most you can spend.';
+  const L = P.shop; $('shoplead').textContent = !L.length ? 'Add something to buy above and it will tell you the safe day and the safe price.' : P.gap ? 'Bills come first. While you\'re short, it holds anything that would make the gap worse.' : 'Bills come first, then needs, then wants. Each thing on your list gets a safe day to buy and a top price.';
   $('shoplist').innerHTML = L.map((b) => { const p = place(b.name), can = b.day !== null && !b.held;
     const v = b.how === 'no' ? 'Not yet' : b.held || b.how === 'late' ? 'Wait until ' + date(b.day) : b.day === 0 ? 'Buy it today' : 'Buy it ' + date(b.day);
     const why = b.how === 'no' ? 'It doesn\'t fit in the next 30 days without going under what you want to keep.' : b.how === 'late' ? 'That\'s later than you wanted, but it\'s the first day you can afford it safely.' : b.how === 'tight' ? 'You need it, so it fits, but you\'ll dip below the amount you like to keep.' : b.day === 0 ? 'You can buy it now and still cover everything coming up.' : 'That\'s the first day you can buy it and still cover everything coming up.';
@@ -105,9 +105,9 @@ function next(fast) {
   if (!fast) timer = setTimeout(next, 650);
 }
 function finish() {
-  $('skip').hidden = true; $('runit').disabled = false; $('runit').textContent = 'Run it again';
-  const t = score === asked ? 'You\'re ready for an agent.' : score ? 'Almost ready.' : 'Worth another run.';
-  ev(`<div class="done"><big>${t}</big><p>${count} payments, ${usd(paid)} in practice money. ${extraYes ? 'All but one matched your list, and you approved that one.' : 'Every one matched your list.'} You made the safe call ${score} out of ${asked} times.</p><p>That's agentic payments: you set the rules, the agent does the work, and it stops when something is off.</p></div>`);
+  $('skip').hidden = true; $('runit').disabled = false; $('runit').textContent = 'Run it back';
+  const t = score === asked ? 'You\'re ready to coach an agent.' : score ? 'Close. Run it back.' : 'It got past you. Run it back.';
+  ev(`<div class="done"><big>${t}</big><p>${count} payments, ${usd(paid)} in play money. ${extraYes ? 'All but one matched your list, and you approved that one.' : 'Every one matched your list.'} You made the safe call ${score} out of ${asked} times.</p><p>That's agentic payments: you set the rules, the agent does the work, and it stops when something is off.</p></div>`);
 }
 $('runit').onclick = () => { if (!P.moves.some((m) => m.kind !== 'pay')) { $('log').innerHTML = '<p>Add a bill or something to buy first, and your agent will have something to do.</p>'; return; }
   clearTimeout(timer); $('log').innerHTML = ''; score = asked = paid = count = 0; wait = extraYes = false; let b = S.have; const M = P.moves.map((m) => ({ ...m, bal: (b += m.amt) })); Q = [...M, ...tricks()].sort((x, y) => x.day - y.day || (x.a ? -1 : 0) - (y.a ? -1 : 0)); $('runit').disabled = true; $('skip').hidden = false; next(); };
