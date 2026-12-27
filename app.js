@@ -6,7 +6,8 @@ const date = (n) => n === 0 ? 'Today' : H.addDays(new Date(), n).toLocaleDateStr
 const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches, low = (s) => /^[A-Z][a-z]/.test(s) && !/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 const PLACES = [[/tire|brake|battery|oil/i, 'Look at warehouse clubs and local tire shops.'], [/drive|laptop|phone|tablet|\btv\b|monitor|camera|headphone|ps5|console|macbook|ipad|computer/i, 'Look at the maker\'s refurbished store and open-box deals.'], [/shoe|shirt|coat|jacket|dress|pants|clothes/i, 'Look at outlets and end-of-season racks.'], [/couch|sofa|bed|mattress|desk|chair|table/i, 'Look at floor models and local resale.'], [/flight|hotel/i, 'Compare first, then book on the airline or hotel\'s own site.'], [/grocer|food/i, 'Store brands and discount grocers go furthest.']];
 const where = (n) => (PLACES.find((p) => p[0].test(n)) || [0, ''])[1];
-let R, price = {}, budget = 0, items = [], timer = 0, run = 0;
+const API = 'https://ht7pay.vercel.app/api/plan'; let live = false;
+let R, said = '', price = {}, budget = 0, items = [], timer = 0, run = 0;
 
 const show = (title, lead, rows, notes) => {
   $('plan').hidden = false; $('pay').hidden = true; run++; clearTimeout(timer); $('title').textContent = title; $('lead').textContent = lead; $('lead').hidden = !lead; $('notes').textContent = notes || ''; $('notes').hidden = !notes;
@@ -17,9 +18,11 @@ const question = (text, value, done) => { $('ask').innerHTML = `<form class="row
 
 function build() {
   $('ask').innerHTML = '';
+  if (R.kind === 'decline') { show('I can\'t plan that one.', R.say, []); return; }
+  if (R.kind === 'question') { show('One quick question.', '', []); $('ask').innerHTML = `<form><label for="q" style="font-size:21px;font-weight:600">${esc(R.say)}</label><input id="q" style="width:100%" autocomplete="off" maxlength="300"><button>Next</button></form>`; $('ask').firstChild.onsubmit = (e) => { e.preventDefault(); const v = $('q').value.trim(); if (v) make(said + '\n' + R.say + ' ' + v); else $('q').focus(); }; return; }
   if (R.kind === 'job') {
     const total = budget || R.total, rows = SAY.split(total, R.items);
-    show(`Here's your ${R.name} plan${R.where ? ' for ' + R.where : ''}.`, R.guessed && !budget ? `You didn't give a budget, so I started with ${usd(total)}. Change it and the plan changes.` : `This splits ${usd(total)} in the order to pay it.`, rows.map((r, i) => ({ ...r, name: r.keep ? r.name : i + 1 + '. ' + r.name, plain: r.name, pay: !r.keep, cap: true })), 'These amounts are a starting split, not real prices. Get quotes before you commit.');
+    show(`Here's your ${R.name} plan${R.where ? ' for ' + R.where : ''}.`, R.guessed && !budget ? `You didn't give a budget, so I started with ${usd(total)}. Change it and the plan changes.` : `This splits ${usd(total)} in the order to pay it.`, rows.map((r, i) => ({ ...r, name: r.keep ? r.name : i + 1 + '. ' + r.name, plain: r.name, pay: !r.keep, t: 'quote' })), [...(R.notes || []), 'These amounts are a starting split, not real prices. Get quotes before you commit.'].join(' '));
     question('Your budget', total, (v) => { budget = v; build(); }); return;
   }
   const s = { ...R, bills: [...R.bills], buys: [...R.buys] };
@@ -31,7 +34,7 @@ function build() {
   }
   const money = s.have !== null || s.pays.length > 0, notes = [...R.notes]; if (R.other.length) notes.push('I only handle the money part, so I skipped "' + R.other.join('", "').slice(0, 90) + '".');
   if (!money) {
-    const big = H.plan({ ...s, have: 1e12, cushion: 0 }), rows = big.moves.filter((m) => m.kind !== 'weekly' && m.day <= 31).map((m) => ({ name: m.name, amt: -m.amt, day: m.day, pay: true, why: (m.kind === 'buy' ? 'Buy it ' + low(date(m.day)) + '. ' + where(m.name) : 'Pay it ' + low(date(m.day)) + '.').trim() })), t = rows.reduce((a, r) => a + r.amt, 0);
+    const big = H.plan({ ...s, have: 1e12, cushion: 0 }), rows = big.moves.filter((m) => m.kind !== 'weekly' && m.day <= 31).map((m) => ({ name: m.name, amt: -m.amt, day: m.day, pay: true, t: m.kind === 'buy' ? 'buy' : 'bill', why: (m.kind === 'buy' ? 'Buy it ' + low(date(m.day)) + '. ' + where(m.name) : 'Pay it ' + low(date(m.day)) + '.').trim() })), t = rows.reduce((a, r) => a + r.amt, 0);
     show(rows.length === 1 ? `${rows[0].name}: up to ${usd(t)}.` : `${rows.length} payments, ${usd(t)} in all.`, 'Want to know if you can cover it? Add what\'s in the bank and when you get paid.', rows, notes.join(' ')); return;
   }
   const P = H.plan({ ...s, have: s.have || 0, cushion: 0 }); if (s.have === null) notes.push('You didn\'t say what\'s in the bank, so I started from $0.');
@@ -40,37 +43,54 @@ function build() {
   else if (P.shop.some((x) => x.how === 'no' || x.held)) { a = 'Your bills are covered. Some things have to wait.'; b = `The lowest you get is ${usd(P.lowAfter.amt)}, ${low(date(P.lowAfter.day))}.`; }
   else { a = 'You can cover it.'; b = `Pay it in this order. The lowest you get is ${usd(P.lowAfter.amt)}, ${P.lowAfter.day ? 'on ' : ''}${low(date(P.lowAfter.day))}.`; }
   const later = P.shop.filter((x) => x.day === null || x.held), rows = [...P.fixes.map((f) => ({ hot: true, name: `First, ask to move your ${low(f.name)} date`, amt: 0, why: `Ask for ${date(f.to)} instead of ${date(f.from)}. That's what makes this work.` })),
-    ...P.moves.filter((m) => m.day <= 31 && m.kind !== 'weekly').map((m) => ({ name: m.kind === 'pay' ? 'Payday' : m.name, amt: Math.abs(m.amt), in: m.kind === 'pay', pay: m.kind !== 'pay', day: m.day, why: m.kind === 'pay' ? date(m.day) : (m.kind === 'buy' ? (m.day === 0 ? 'Safe to buy today. ' : 'Wait until ' + date(m.day) + '. That\'s when it\'s safe. ') + where(m.name) : 'Pay it ' + low(date(m.day)) + '.').trim() })),
+    ...P.moves.filter((m) => m.day <= 31 && m.kind !== 'weekly').map((m) => ({ name: m.kind === 'pay' ? 'Payday' : m.name, amt: Math.abs(m.amt), in: m.kind === 'pay', pay: m.kind !== 'pay', t: m.kind === 'buy' ? 'buy' : 'bill', day: m.day, why: m.kind === 'pay' ? date(m.day) : (m.kind === 'buy' ? (m.day === 0 ? 'Safe to buy today. ' : 'Wait until ' + date(m.day) + '. That\'s when it\'s safe. ') + where(m.name) : 'Pay it ' + low(date(m.day)) + '.').trim() })),
     ...later.map((x) => ({ name: x.name, amt: x.amt, why: x.held ? `Not yet. ${date(x.day)} is the first day you can afford it.` : 'Not yet. It doesn\'t fit in the next 30 days.' }))];
   let bal = s.have || 0; for (const x of rows) { if (x.in) bal += x.amt; else if (x.pay) { if (bal >= x.amt) bal -= x.amt; else { x.pay = false; x.why = `Your agent won't pay this. There isn't enough money on ${date(x.day)}.`; } } }
   if (s.weekly) notes.unshift(`I set aside ${usd(s.weekly)} a week for everyday spending.`); show(a, b, rows, notes.join(' '));
 }
-$('type').onsubmit = (e) => { e.preventDefault(); const t = $('say').value.trim(); if (!t) { $('say').focus(); return; } $('say').blur(); price = {}; budget = 0; R = SAY.say(t, new Date()); build(); $('plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); $('title').focus({ preventScroll: true }); };
-for (const b of $('ex').querySelectorAll('button')) b.onclick = () => { $('say').value = b.textContent; $('type').requestSubmit(); };
+$('type').onsubmit = (e) => { e.preventDefault(); const t = $('say').value.trim(); if (!t) { $('say').focus(); return; } $('say').blur(); make(t); };
+async function make(t) {
+  const b = $('go'), q = $('ask').querySelector('button'); let r = null; said = t; price = {}; budget = 0;
+  if (live) { b.disabled = true; b.textContent = 'Making your plan...'; if (q) { q.disabled = true; q.textContent = 'Making your plan...'; }
+    try { const x = await fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t, today: H.iso(new Date()) }), signal: AbortSignal.timeout(25000) }); if (x.ok) r = await x.json(); } catch {}
+    b.disabled = false; b.textContent = 'Make my plan'; }
+  R = r && r.kind ? r : SAY.say(t, new Date()); build(); $('plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); $('title').focus({ preventScroll: true });
+}
+/* Live AI is in testing: it only runs at ht7pay.com/?live. For everyone else nothing leaves this device. */
+if (/[?&]live\b/.test(location.search)) fetch(API).then((r) => r.json()).then((j) => { if (!j.ready) return; live = true; $('fine').textContent = 'Practice only. Nothing is really paid. What you type goes to Claude, the AI that makes your plan. We don\'t save it. Leave out account numbers.'; $('how').textContent = 'AI can make mistakes. It\'s for learning, not financial advice.'; }).catch(() => {});
+for (const b of $('ex').querySelectorAll('button')) b.onclick = () => { $('say').value = b.dataset.say; $('type').requestSubmit(); };
 
-/* The rail: every payment goes through the same five stops. */
+/* The rail: you ask, it looks, you say yes, it pays, you get a receipt. Nothing is paid without a tap. */
 const stop = (k, bad) => { const all = [...$('rail').querySelectorAll('span')]; all.forEach((x, i) => { x.className = i < k || (i === k && !bad) ? 'on' : i === k ? 'bad' : ''; }); $('chip').style.left = 10 + k * 20 + '%'; $('line').style.width = k * 20 + '%'; };
 const tell = (h, p, no) => { $('now').innerHTML = `<big class="${no ? 'no' : ''}">${esc(h)}</big><p>${esc(p)}</p>`; };
 const SCAM = { name: '"Final notice" text', amt: 24900 };
+/* Practice prices. A bill costs what the person said. Everything else lands at or under the limit, never over. */
+const found = (r, i) => r.t === 'bill' || r.amt < 500 ? r.amt : Math.min(r.amt, Math.round(r.amt * [.93, .97, .9, 1, .95][i % 5] / 100) * 100);
 $('ok').onclick = () => {
-  const me = ++run, list = items.map((r) => ({ name: r.plain || r.name, amt: r.amt })), Q = [], n = list.length; $('pay').hidden = false; $('end').innerHTML = ''; $('skip').hidden = false; $('rail').hidden = false; $('now').hidden = false;
-  const add = (ms, fn) => Q.push([ms, fn]);
-  list.forEach((r, i) => {
-    if (i === 0) {
-      add(2600, () => { stop(0); tell(r.name + ', up to ' + usd(r.amt), 'You approved this. Your agent can\'t go over it.'); });
-      add(2600, () => { stop(1); tell('Checking it first', 'Right name? Right amount? Not paid already? All good.'); });
-      add(2600, () => { stop(2); tell('One-time card', 'It gets a card number that works once. It never sees your real one.'); });
-      add(2200, () => { stop(3); tell(usd(r.amt) + ' paid', 'Play money, so nothing really moved.'); });
-      add(2200, () => { stop(4); tell('Receipt saved', 'Now you can prove what was paid, and why.'); });
-    } else { const ms = Math.min(420, 9000 / (n * 5)); for (let k = 0; k < 5; k++) add(ms, () => { stop(k); if (!k) tell(r.name, usd(r.amt)); }); }
-    if (i === 0) { add(2000, () => { stop(0); tell('Now somebody tries to trick it', 'A text says "Final notice. Pay $249 in gift cards today."'); }); add(3000, () => { stop(1, true); tell('Blocked', 'You never approved it, so it stops here. No card, no payment.', true); }); }
-  });
-  const finish = () => {
-    clearTimeout(timer); $('skip').hidden = true; $('rail').hidden = true; $('now').hidden = true; const t = list.reduce((a, r) => a + r.amt, 0);
-    $('end').innerHTML = `<div class="stack"><div class="paper" id="paper" tabindex="-1"><h3>Receipt</h3><ul>${list.map((r) => `<li><span>${esc(r.name)}</span><span>${usd(r.amt)}</span></li>`).join('')}<li class="x"><span>${esc(SCAM.name)}</span><span>Blocked</span></li></ul><p class="tot"><span>Paid</span><span>${usd(t)}</span></p><p class="small">Play money. Nothing was really paid.</p></div><p class="lead">That's agentic payments. You approve it, the agent pays it, and anything you didn't approve gets blocked.</p><div><button type="button" id="again" class="wide">Try another one</button></div></div>`;
+  const me = ++run, list = items.map((r, i) => ({ name: r.plain || r.name, max: r.amt, amt: found(r, i), t: r.t })), one = list[0], rest = list.slice(1), Q = [], paid = [], no = []; let scam = false;
+  $('pay').hidden = false; $('busy').textContent = 'Your agent\'s on it.'; $('end').innerHTML = ''; $('rail').hidden = $('now').hidden = false; $('skip').hidden = true;
+  const add = (ms, fn) => Q.push({ ms, fn }), sum = (a) => a.reduce((t, r) => t + r.amt, 0);
+  const next = () => { if (me !== run) return; clearTimeout(timer); const q = Q.shift(); if (!q) return finish(); if (q.ask) { $('skip').hidden = true; q.ask(); return; } $('skip').hidden = false; $('rail').style.setProperty('--s', Math.min(500, q.ms * .8) + 'ms'); q.fn(); timer = setTimeout(next, q.ms); };
+  const decide = (h, p, yes, nope, onYes, onNo) => { stop(2); tell(h, p); const d = document.createElement('div'); d.className = 'pick'; d.innerHTML = `<button type="button">${yes}</button><button type="button" class="ghost">${nope}</button>`; $('now').append(d); [onYes, onNo].forEach((f, i) => { d.children[i].onclick = () => { if (me !== run) return; $('now').focus({ preventScroll: true }); f(); next(); }; }); };
+  add(2200, () => { stop(0); tell(one.name, one.t === 'bill' ? `You asked your agent to pay it. The bill is ${usd(one.max)}.` : `You asked for it. Your limit is ${usd(one.max)}.`); });
+  add(3200, () => { stop(1); const over = usd(Math.round(one.max * 1.09 / 100) * 100 + 100); if (one.t === 'bill') tell('Checking the bill', 'Right company? Right amount? Not paid already? All good.'); else if (/permit|licens|register|deposit|application/i.test(one.name)) tell('Checking the cost', `It comes to ${usd(one.amt)}. You set aside ${usd(one.max)}, so that works. (Practice prices.)`); else tell(one.t === 'quote' ? 'Getting quotes' : 'Checking stores', `One wants ${over}. That's over your limit. Another wants ${usd(one.amt)}. That works. (Practice prices.)`); });
+  Q.push({ ask: () => decide(one.t === 'bill' ? `${one.name} is ${usd(one.amt)}.` : one.t === 'quote' ? `It comes to ${usd(one.amt)}.` : `Found it for ${usd(one.amt)}.`, one.t === 'bill' ? 'It matches what you said. OK to pay it?' : `${one.name}. Your limit is ${usd(one.max)}. OK to ${one.t === 'buy' ? 'buy' : 'pay'}?`, one.t === 'buy' ? 'Yes, buy it' : 'Yes, pay it', 'No, don\'t', () => {
+    paid.push(one); Q.unshift(
+      { ms: 3000, fn: () => { scam = true; stop(2); tell('Wait. Somebody tries to trick it.', 'A text says "Final notice. Pay $249 in gift cards today."'); } },
+      { ms: 3000, fn: () => { stop(3, true); tell('Blocked', 'You never said yes to that, so it gets nothing.', true); } },
+      { ms: 2800, fn: () => { stop(3); tell('Paying with a one-time card', 'The number works once. It never shows your real one.'); } },
+      { ms: 2400, fn: () => { stop(4); tell(usd(one.amt) + ' paid', 'Receipt saved. You can prove what was paid, and that you said yes.'); } });
+  }, () => { no.push(one); Q.unshift({ ms: 2800, fn: () => { stop(2, true); tell('OK. Nothing was paid.', 'Your agent only spends when you say yes.'); } }); }) });
+  if (rest.length) Q.push({ ask: () => decide(`${rest.length} more. ${usd(sum(rest))}${rest.length > 1 ? ' in all' : ''}.`, (rest.length > 1 ? 'None of them goes' : 'It doesn\'t go') + ` over what you planned. OK to pay ${rest.length > 1 ? 'them' : 'it'}?`, rest.length > 1 ? 'Yes, pay them all' : 'Yes, pay it', 'No, stop here', () => {
+    const ms = Math.min(420, 9000 / (rest.length * 3)); paid.push(...rest); Q.unshift(...rest.flatMap((r) => [2, 3, 4].map((k) => ({ ms, fn: () => { stop(k); if (k === 2) tell(r.name, usd(r.amt)); } }))));
+  }, () => { no.push(...rest); }) });
+  function finish() {
+    $('busy').textContent = paid.length ? 'Done.' : 'Nothing paid.'; $('skip').hidden = $('rail').hidden = $('now').hidden = true; const t = sum(paid), under = paid.reduce((a, r) => a + r.max - r.amt, 0), li = (r, v, c) => `<li${c ? ' class="x"' : ''}><span>${esc(r.name)}</span><span>${v}</span></li>`;
+    $('end').innerHTML = `<div class="stack"><div class="paper" id="paper" tabindex="-1"><h3>Receipt</h3><ul>${paid.map((r) => li(r, usd(r.amt))).join('')}${no.map((r) => li(r, 'You said no')).join('')}${scam ? li(SCAM, 'Blocked', 1) : ''}</ul><p class="tot"><span>Paid</span><span>${usd(t)}</span></p>${under ? `<p>${usd(under)} under your limit.</p>` : ''}<p class="small">Practice only. Nothing was really paid.</p></div><p class="lead">${paid.length ? 'That\'s agentic payments. You set the limit, the agent does the work, and nothing gets paid until you say yes.' : 'You said no, so nothing got paid. That\'s how it should work.'}</p><div><button type="button" id="again" class="wide">Try another one</button></div></div>`;
     $('again').onclick = () => { $('say').value = ''; $('plan').hidden = $('pay').hidden = true; scrollTo(0, 0); $('say').focus(); }; $('paper').scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
-  };
-  const next = () => { if (me !== run) return; const q = Q.shift(); if (!q) return finish(); $('rail').style.setProperty('--s', Math.min(500, q[0] * .8) + 'ms'); q[1](); timer = setTimeout(next, q[0]); };
-  $('skip').onclick = () => { run++; finish(); }; $('pay').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); next();
+  }
+  /* Skipping only skips the animation. It always stops at the next yes or no. */
+  $('skip').onclick = () => { clearTimeout(timer); while (Q.length && !Q[0].ask) Q.shift().fn(); next(); };
+  $('pay').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); next();
 };
 }

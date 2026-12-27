@@ -61,7 +61,7 @@ const JOBS = [
   { re: /\b(new baby|newborn|having a baby|baby coming|baby is coming)\b/i, name: 'baby', use: 150000, items: [['Car seat', 15, 'Get this first. You need it to leave the hospital by car.'], ['Safe place to sleep', 20, 'Buy the crib new or check it for recalls.'], ['Diapers and wipes', 20, 'Do not stock up on one size.'], ['Feeding', 15, 'Buy a little until you know what works.'], ['Clothes', 10, 'They grow fast. Used is great.'], ['Stroller', 12, 'Try folding it in the store.'], ['Keep for surprises', 8, 'Late-night store runs.']] },
   { re: /\b(back to school|school supplies|dorm|college)\b/i, not: /\b(loan|tuition)\b/i, name: 'school', use: 40000, items: [['Books and supplies', 30, 'Wait for the class list.'], ['Clothes and shoes', 30, 'Start with what fits already.'], ['Computer or bag', 25, 'Ask about student prices.'], ['Fees', 8, 'Check the school site for due dates.'], ['Keep for surprises', 7, 'Project week.']] }
 ];
-const split = (total, items) => { let left = total; return items.map(([name, pct, why], i) => { const a = i === items.length - 1 ? left : Math.round(total * pct / 100 / 500) * 500; left -= a; return { name, amt: a, why, keep: /^Keep for/.test(name) }; }); };
+const split = (total, items) => { let left = total; return items.map(([name, pct, why], i) => { const a = i === items.length - 1 ? left : Math.min(left, Math.round(total * pct / 100 / 500) * 500); left -= a; return { name, amt: a, why, keep: /^Keep for/i.test(name) }; }); };
 const place = (t) => { const m = /\bin ((?:[A-Z][a-z]+)(?: [A-Z][a-z]+)*)/.exec(t); return m && !new RegExp('^(' + MON.join('|') + ')', 'i').test(m[1]) ? m[1] : ''; };
 
 function say(text, now) {
