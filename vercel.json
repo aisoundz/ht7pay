@@ -8,6 +8,9 @@
     },
     "api/oauth.js": {
       "maxDuration": 10
+    },
+    "api/controls.js": {
+      "maxDuration": 15
     }
   },
   "rewrites": [
@@ -50,6 +53,10 @@
     {
       "source": "/oauth/token",
       "destination": "/api/oauth?op=token"
+    },
+    {
+      "source": "/controls",
+      "destination": "/api/controls"
     }
   ]
 }
