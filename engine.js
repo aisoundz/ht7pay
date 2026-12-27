@@ -46,7 +46,7 @@
   function plan(s, now) {
     const today = day0(now || new Date()), have = s.have || 0, cushion = Math.max(0, s.cushion || 0);
     const pays = s.pays.flatMap((p) => payDays(today, p).map((day) => ({ kind: 'pay', name: p.name || 'Paycheck', day, amt: p.amt })));
-    const bills = s.bills.filter((b) => b.amt > 0).flatMap((b) => monthlyDays(today, b.day || 1).map((day) => ({ kind: 'bill', id: b.id, name: b.name || 'Bill', day, due: day, amt: -b.amt, flex: !!b.flex })));
+    const bills = s.bills.filter((b) => b.amt > 0).flatMap((b) => monthlyDays(today, b.day || 1).slice(0, b.once ? 1 : 9).map((day) => ({ kind: 'bill', id: b.id, name: b.name || 'Bill', day, due: day, amt: -b.amt, flex: !!b.flex })));
     const daily = []; if (s.weekly > 0) for (let d = 0; d <= SPAN; d += 7) daily.push({ kind: 'weekly', name: 'Groceries, gas and everyday', day: d, amt: -s.weekly });
     const buys = s.buys.filter((b) => b.amt > 0).map((b) => { const d = parseISO(b.by), n = d ? Math.max(0, diff(today, d)) : null; return { ...b, by: n }; });
 

@@ -61,6 +61,10 @@ const JOBS = [
   { re: /\b(new baby|newborn|having a baby|baby coming|baby is coming)\b/i, name: 'baby', use: 150000, items: [['Car seat', 15, 'Get this first. You need it to leave the hospital by car.'], ['Safe place to sleep', 20, 'Buy the crib new or check it for recalls.'], ['Diapers and wipes', 20, 'Do not stock up on one size.'], ['Feeding', 15, 'Buy a little until you know what works.'], ['Clothes', 10, 'They grow fast. Used is great.'], ['Stroller', 12, 'Try folding it in the store.'], ['Keep for surprises', 8, 'Late-night store runs.']] },
   { re: /\b(back to school|school supplies|dorm|college)\b/i, not: /\b(loan|tuition)\b/i, name: 'school', use: 40000, items: [['Books and supplies', 30, 'Wait for the class list.'], ['Clothes and shoes', 30, 'Start with what fits already.'], ['Computer or bag', 25, 'Ask about student prices.'], ['Fees', 8, 'Check the school site for due dates.'], ['Keep for surprises', 7, 'Project week.']] }
 ];
+/* "Pay my bills" with no amounts. We can't see anyone's bills, so the page asks which ones, one tap each. */
+const BILL_LIST = [['Rent', /\brent\b/i], ['Mortgage', /\bmortgage\b/i], ['Phone bill', /\bphone\b/i], ['Power bill', /\b(power|electric(?:ity)?|light bill|lights)\b/i], ['Internet bill', /\b(internet|wi-?fi|cable)\b/i], ['Water bill', /\bwater\b/i], ['Car payment', /\b(car (?:payment|note|loan)|car)\b(?! insurance)/i], ['Insurance', /\binsurance\b/i], ['Credit card', /\bcredit cards?\b/i], ['Student loan', /\bstudent loans?\b/i]];
+const ANY_BILLS = /\b(?:pay|handle|cover|do|take care of|deal with|sort(?: out)?|catch up on|manage|organi[sz]e|figure out|keep track of|help(?: me)?(?: with)?)\b[^.!?\n]*\b(?:bills|everything (?:i owe|that's due)|what i owe)\b|\bbills\b[\s\S]*\b(?:pay (?:it|them|those|these|all|everything)|(?:what|which) bills|for me|help|handle|due|behind|late)\b|\b(?:what|which|all my|ton of|lot of|lots of|so many|too many|bunch of|have|got|my) (?:my )?bills\b|^\s*(?:my )?bills\s*$/i;
+const OUT = [[/\b(?:movies?|cinema|theat(?:er|re))\b/i, 'Enjoy the movie.'], [/\b(?:to|at|for) work\b|\bmy shift\b/i, 'Have a good day at work.'], [/\b(?:sleep|bed|nap)\b/i, 'Get some rest.'], [/\b(?:gym|workout|work out|practice|run)\b/i, 'Have a good workout.'], [/\b(?:dinner|lunch|eat|date|party|beach|game|trip|vacation|church|class|school)\b/i, 'Go have a good time.']];
 const split = (total, items) => { let left = total; return items.map(([name, pct, why], i) => { const a = i === items.length - 1 ? left : Math.min(left, Math.round(total * pct / 100 / 500) * 500); left -= a; return { name, amt: a, why, keep: /^Keep for/i.test(name) }; }); };
 const place = (t) => { const m = /\bin ((?:[A-Z][a-z]+)(?: [A-Z][a-z]+)*)/.exec(t); return m && !new RegExp('^(' + MON.join('|') + ')', 'i').test(m[1]) ? m[1] : ''; };
 
@@ -68,8 +72,9 @@ function say(text, now) {
   const n0 = now || new Date(), today = new Date(n0.getFullYear(), n0.getMonth(), n0.getDate()), iso = (n) => H.iso(H.addDays(today, n));
   let t = String(text).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d"]/g, ' ').replace(/(\d),(?=\d{3}\b)/g, '$1').replace(/\ba couple(?: of)?\b/gi, '2').replace(new RegExp('\\b(' + Object.keys(NUMS).join('|') + ')\\b(?! of us)', 'gi'), (w) => NUMS[w.toLowerCase()]);
   t = t.replace(/\b(?:buy|get|order)\s+(?:the |some |a |new )?([a-z][a-z ]*?),?\s+(?:go ahead and|then|just)\s+(?:buy|get|order)\s+(\d+)(?:\s+of (?:them|those|it))?/gi, 'buy $2 $1');
-  const job = JOBS.find((j) => j.re.test(t) && !(j.not && j.not.test(t))), a0 = [...t.matchAll(/\d[\d.]*/g)].length ? t.split(/\n|[;!?]|[,.](?=\s|$)|\band\b/).map(amount).filter(Boolean) : [];
+  const named = BILL_LIST.filter((b) => b[1].test(t)).map((b) => b[0]), bills = ANY_BILLS.test(t) || (/\bpay\b/i.test(t) && named.length > 1 && !/\d/.test(t)), job = !bills && JOBS.find((j) => j.re.test(t) && !(j.not && j.not.test(t))), a0 = [...t.matchAll(/\d[\d.]*/g)].length ? t.split(/\n|[;!?]|[,.](?=\s|$)|\band\b/).map(amount).filter(Boolean) : [];
   if (job && a0.length <= 1) { const total = a0.length ? a0[0].v : job.use; return { kind: 'job', name: job.name, where: place(text), total, guessed: !a0.length, items: job.items }; }
+  t = t.replace(/\b(?:my |our |the )?bills (?:are|is|include)\b:?\s*/gi, '');
   const rough = []; for (const line of t.split(/\n|[;!?]|[,.](?=\s|$)/)) { let rest = line.trim(); if (!rest) continue;
     for (;;) { let cut = null; const re = /\s+(?:and|then|plus|also)\s+/gi; let m; while ((m = re.exec(rest))) { const L = rest.slice(0, m.index), R = rest.slice(m.index + m[0].length); if (VERB.test(R) || (amount(L) && amount(R))) { cut = [L, R]; break; } } if (!cut) break; rough.push(cut[0].trim()); rest = cut[1].trim(); } rough.push(rest); }
   const parts = []; let hold = ''; const flush = () => { if (hold) parts.push(hold); hold = ''; };
@@ -89,7 +94,8 @@ function say(text, now) {
     else { const name = l.name || 'Bill'; if (!d) o.notes.push('You didn\'t give a date for ' + name.toLowerCase() + ', so I used the 1st.'); o.bills.push({ name, amt: a.v, day: d ? d.dom || H.addDays(today, d.n).getDate() : 1, flex: FLEX.test(c) }); }
   }
   if (o.notes.filter((x) => /date for/.test(x)).length > 1) { const nm = o.notes.filter((x) => /date for/.test(x)).map((x) => /date for (.*), so/.exec(x)[1]); o.notes = [...o.notes.filter((x) => !/date for/.test(x)), 'No dates for ' + nm.join(', ') + ', so I used the 1st.']; }
+  if (bills && !o.bills.length && !o.buys.length) return { ...o, kind: 'bills', asks: [], other: [], picked: named, hello: (OUT.find((x) => x[0].test(t)) || [0, ''])[1] };
   return o;
 }
-const api = { say, split, amount }; if (typeof module !== 'undefined') module.exports = api; else root.SAY = api;
+const api = { say, split, amount, BILLS: BILL_LIST.map((b) => b[0]) }; if (typeof module !== 'undefined') module.exports = api; else root.SAY = api;
 })(this);
