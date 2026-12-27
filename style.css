@@ -30,5 +30,7 @@ form{display:grid;gap:14px;margin-top:8px}form>button,.wide{width:100%}.ex{displ
 .chip.fake{background:#fff;color:#a80a14;border-color:#fff;font-weight:700;font-size:16px;line-height:31px;text-align:center}.chip.fake::after{display:none}
 .now{min-height:112px;display:grid;gap:6px;align-content:start;outline:0}.pick{display:flex;flex-wrap:wrap;gap:12px;margin-top:14px}.pick button{flex:1 1 150px}.now big{font-size:clamp(30px,5vw,42px);line-height:1.08;font-weight:600;letter-spacing:-.015em}.now p{font-size:21px}.now .no{color:#ff8a90}
 .paper{background:#fff;color:#000;padding:24px 22px;font-variant-numeric:tabular-nums;display:grid;gap:10px;scroll-margin:16px}.paper h3{font-size:26px}.paper li{display:flex;justify-content:space-between;gap:16px;border-bottom:1px solid #d5d6d8;padding:8px 0}.paper .x{color:#a80a14;font-weight:600}.paper .tot{font-size:24px;font-weight:600;display:flex;justify-content:space-between;border-top:3px solid #000;padding-top:10px}.paper .small{color:#45474a}
+/* keeps its height, so nothing jumps when a button hides */
+.ctl{min-height:44px;gap:0 28px}
 footer{border-top:1px solid var(--line);padding:28px 0 48px}footer .wrap{display:grid;gap:10px}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
