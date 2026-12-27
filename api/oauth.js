@@ -46,7 +46,7 @@ module.exports = (req, res) => {
   if (op === 'authorize') {
     if (req.method !== 'GET' && !need('POST')) return;
     const post = req.method === 'POST', r = request(post ? body : req.query);
-    if (!r) return html(400, 'Something is off', '<h1>This sign-in link isn\'t right.</h1><p>Go back to your AI app, remove HT7 Pay, and add it again.</p>');
+    if (!r) return html(400, 'Something is off', '<h1>This sign-in link isn\'t right.</h1><p>Go back to the app you came from, remove HT7 Pay, and add it again.</p>');
     if (r.bad) return go(back(r, { error: r.bad }));
     const who = post && byInvite(fromLink(one(body.invite)));
     if (who) return go(back(r, { code: seal(key('code'), { t: 'code', n: randomBytes(9).toString('base64url'), who: who.hash, uri: r.uri, ch: r.challenge, cl: r.client, x: Date.now() + 6e4 }) }));

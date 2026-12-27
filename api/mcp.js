@@ -86,7 +86,7 @@ async function call(key, who, ui, name, a) {
   }
   if (name === 'stop_everything') {
     if (!saved) return say('The off switch needs saved records, which are not connected yet. Practice mode has no money to stop.', null, null, true);
-    await LEDGER.stop(who, 'your AI'); return say('HT7 Pay is off. Nothing can be approved until the person turns it back on at ' + CONTROLS + '.');
+    await LEDGER.stop(who, 'your agent'); return say('HT7 Pay is off. Nothing can be approved until the person turns it back on at ' + CONTROLS + '.');
   }
   if (name === 'check_receipt') {
     const r = open(key, a.receipt_code, 'receipt'); if (!r) return say('Not genuine. HT7 Pay never made this receipt, so don\'t trust it.');
