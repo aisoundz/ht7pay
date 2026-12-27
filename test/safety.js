@@ -9,8 +9,8 @@ const c = require('crypto'), R = require('path').join(__dirname, '..') + '/';
   const lim = async (n) => (await T('set_limit', { item: '2 hard drives', limit_usd: n })).content[0].text.split('limit_code: ')[1], show = async (t, l, x) => T('show_purchase', { limit_code: await lim(l), store: 'S', total_usd: t, pay_method: 'card', price_is_real: true, tax: 'included', shipping: 'free', ...x });
   const tap = (s, answer = 'yes') => T('answer_purchase', { yes_code: s._meta['ht7pay/yes'], answer }), st = (r) => r.structuredContent && r.structuredContent.state;
   let n = 0, f = 0; const ok = (l, v) => { n++; if (!v) { f++; log('FAIL', l); } };
-  let s = await show(113.98, 120, { tax: 'not_included' }); ok('the hard drive case warns', s.structuredContent.gap.over && /\$126\.52/.test(s.structuredContent.gap.text) && /over their \$120 limit/.test(s.content[0].text));
-  s = await show(50, 120, { tax: undefined, shipping: undefined }); ok('not told is not sure', /may not be included/.test(s.structuredContent.gap.title) && !s.structuredContent.gap.over);
+  let s = await show(113.98, 120, { tax: 'not_included' }); ok('the hard drive case has no yes', st(s) === 'part' && !s._meta['ht7pay/yes'] && s.structuredContent.gap.over && /\$126\.52/.test(s.structuredContent.gap.text) && /over their \$120 limit/.test(s.content[0].text));
+  s = await show(50, 120, { tax: undefined, shipping: undefined }); ok('not told is not sure', st(s) === 'part' && !s._meta['ht7pay/yes'] && /may not be in it/.test(s.structuredContent.gap.text) && !s.structuredContent.gap.over);
   s = await show(50, 120); ok('all in, no warning', !s.structuredContent.gap);
   const both = await Promise.all(Array.from({ length: 12 }, () => tap(s))); ok('twelve taps at once, one yes', both.filter((r) => st(r) === 'paid').length === 1); ok('spent counted once', (await L.state(who)).spent === 5000);
   s = await show(20, 30); ok('no', st(await tap(s, 'no')) === 'no'); ok('no then yes refused', st(await tap(s)) === 'error');
@@ -33,6 +33,13 @@ const c = require('crypto'), R = require('path').join(__dirname, '..') + '/';
   await L.stop(who, 'you'); o = await show(16.5, 20, { pay_method: 'gift_card' }); w = await flip(M(o, 'on')); ok('gift card stays blocked after on', st(w) === 'blocked' && !M(w, 'yes'));
   o = await show(16.5, 20); w = await flip(M(o, 'off')); await L.setLimit(who, 100); ok('daily limit is checked again', st(await flip(M(w, 'on'))) === 'blocked'); await L.setLimit(who, 100000);
   s = await show(10, 20); await L.stop(who, 'you');
+  // tax and shipping count
+  await L.start(who); o = await show(19.15, 20, { tax: 'included', shipping: 'included', tax_usd: 1.16, shipping_usd: 3 }); const pt = o.structuredContent.parts; ok('parts add up', st(o) === 'ask' && pt.item === 1499 && pt.tax === 116 && pt.ship === 300);
+  w = await flip(M(await flip(M(o, 'off')), 'on')); ok('parts come back after on', w.structuredContent.parts.tax === 116); w = await tap(w); ok('receipt has the parts', st(w) === 'paid' && w.structuredContent.parts.ship === 300 && /tax \$1\.16, shipping \$3/.test((await T('check_receipt', { receipt_code: w.structuredContent.code })).content[0].text));
+  o = await show(22.19, 20, { shipping: 'included', tax_usd: 2.2, shipping_usd: 0 }); ok('over once tax counts is blocked', st(o) === 'blocked' && !M(o, 'yes'));
+  o = await show(10, 20, { shipping: 'not_included' }); ok('no shipping, no yes', st(o) === 'part' && !M(o, 'yes') && !/ask_code/.test(o.content[0].text)); w = await flip(M(await flip(M(o, 'off')), 'on')); ok('off and on does not sneak in a yes', st(w) === 'part' && !M(w, 'yes'));
+  ok('tax given but left out of the total', (await show(10, 20, { tax: 'not_included', tax_usd: 1 })).isError); ok('parts bigger than the total', (await show(10, 20, { shipping: 'included', shipping_usd: 12 })).isError); ok('minus tax ignored', (await show(10, 20, { tax_usd: -5 })).structuredContent.parts.tax === 'in');
+  o = await show(10, 20); ok('included but not listed', o.structuredContent.parts.tax === 'in' && o.structuredContent.parts.ship === 0 && o.structuredContent.parts.item === null);
   // store links
   await L.start(who);
   const { check } = require(R + 'lib/shop.js'), yes = (a, b) => ok(`fits: ${a} ${b}`, check(a, b).ok && check(a, b).url), nope = (a, b) => ok(`warns: ${a} ${b}`, !check(a, b).ok && !check(a, b).url);
