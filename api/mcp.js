@@ -1,27 +1,18 @@
-/* HT7 Pay connector (MCP) for Claude, ChatGPT and Grok. PRACTICE ONLY: there is no wallet, card or bank in here.
+/* HT7 Pay connector (MCP) for Claude, ChatGPT, Grok and Gemini. PRACTICE ONLY: there is no wallet, card or bank in here.
    How the guardrails work:
    1. set_limit seals what the person asked for. The agent gets a code it can't edit, so it can't raise the limit later.
    2. show_purchase checks the find against that limit and shows a card with Yes and No.
    3. The code that means "yes" goes only to the card, never into the text the AI reads. No tap, no receipt.
    4. Every receipt is signed, so check_receipt can tell a real one from one somebody made up.
-   Nothing is stored. Before real money: add sign-in per person, and saved records so a yes can only ever be used once. */
-const { createHash, createHmac, randomBytes, timingSafeEqual } = require('crypto');
-const INVITES = require('../lib/invites.js'), CARD = require('../lib/card.js');
+   Two ways in: a private link (/connect/...) or signing in (/mcp, see api/oauth.js).
+   Nothing is stored. Before real money: add saved records so a yes can only ever be used once. */
+const { createHash, createHmac, randomBytes } = require('crypto');
+const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), CARD = require('../lib/card.js');
 const UI = 'ui://ht7pay/purchase-1.html', VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
-const sha = (s) => createHash('sha256').update(s).digest('hex');
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const cents = (v) => { const n = Math.round(Number(v) * 100); return Number.isFinite(n) && n > 0 && n <= 1e8 ? n : 0; };
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-
-/* Sealed codes: readable by us, impossible to edit without the person's private invite. */
-const seal = (key, o) => { const b = Buffer.from(JSON.stringify(o)).toString('base64url'); return b + '.' + createHmac('sha256', key).update(b).digest('base64url').slice(0, 27); };
-const open = (key, code, type) => {
-  const [b, m] = String(code || '').trim().split('.'); if (!b || !m) return null;
-  const want = Buffer.from(createHmac('sha256', key).update(b).digest('base64url').slice(0, 27)), got = Buffer.from(m);
-  if (want.length !== got.length || !timingSafeEqual(want, got)) return null;
-  try { const o = JSON.parse(Buffer.from(b, 'base64url')); return o.t !== type ? null : o.x && Date.now() > o.x ? { expired: true } : o; } catch { return null; }
-};
 
 const str = (d) => ({ type: 'string', description: d }), num = (d) => ({ type: 'number', description: d });
 const input = (p, need) => ({ type: 'object', properties: p, required: need || Object.keys(p), additionalProperties: false });
@@ -96,10 +87,11 @@ function answer(key, sid, m) {
 
 module.exports = (req, res) => {
   const send = (c, b) => { res.statusCode = c; res.setHeader('Cache-Control', 'no-store'); if (b === undefined) return res.end(); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(b)); };
-  const invite = String((req.query || {}).key || ''), who = invite.length >= 32 && INVITES.find((i) => i.on && i.hash === sha(invite));
-  if (!who) return send(404, { error: 'Not found' });
+  const invite = String((req.query || {}).key || ''), who = invite ? AUTH.byInvite(invite) : AUTH.byToken(req.headers.authorization);
+  if (!who && invite) return send(404, { error: 'Not found' });
+  if (!who) { res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${AUTH.SITE}/.well-known/oauth-protected-resource/mcp", scope="practice"`); return send(401, { error: 'Sign in first' }); }
   if (req.method === 'DELETE') return send(200, {}); if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(405, { error: 'POST only' }); }
-  const key = createHash('sha256').update('ht7pay-seal:' + invite).digest(), body = req.body;
+  const key = invite ? createHash('sha256').update('ht7pay-seal:' + invite).digest() : createHmac('sha256', AUTH.key('seal')).update(who.hash).digest(), body = req.body;
   if (!body || typeof body !== 'object') return send(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
   const first = Array.isArray(body) ? body[0] : body;
   if (first && first.method === 'initialize') {
