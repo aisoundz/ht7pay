@@ -46,7 +46,8 @@ try {
   const s = await link('spend-request', 'create', '--amount', String(o.total), '--currency', 'usd', '--merchant-name', o.store, '--merchant-url', url.href, '--context', `${o.item} from ${o.store} for ${usd(o.total)}, with tax and shipping. You set a limit of ${usd(o.limit)} in HT7 Pay and said yes there. HT7 Pay order ${o.id}.`, '--total', `type:total,display_text:Total,amount:${o.total}`, '--idempotency-key', `${o.id}-${REAL ? 'real' : 'test'}`, ...(REAL ? [] : ['--test']));
   if (!/^lsrq_\w+$/.test(s.id || '')) stop('Link didn\'t give me a request. Nothing was bought.');
   if (REAL) { used.push(o.id); writeFileSync(USED, JSON.stringify(used), { mode: 0o600 }); }
-  console.log(`\nApprove it in the Link app, or here:\n${s.approval_url || 'https://app.link.com'}\n\nWaiting for your yes...`);
+  const at = /^https:\/\/app\.link\.com\//.test(s.approval_url || '') ? s.approval_url : 'https://app.link.com/', opens = process.platform === 'darwin' && process.stdin.isTTY; if (opens) execFile('open', [at], () => {});
+  console.log(`\n${opens ? 'Link is opening in your browser. Approve it there. If it doesn\'t open, go here:' : 'Approve it here:'}\n${at}\n\nWaiting for Link. Don't type anything here yet...`);
   let now = s; for (const end = Date.now() + 30 * 6e4; Date.now() < end && ['created', 'pending_approval', 'requires_action'].includes(now.status);) {
     const n = now.status === 'requires_action' && ((now.status_details || {}).requires_action || {}).next_action; if (n && n.resolution !== 'auto_resume') stop(`Link needs something first: ${n.display_message || n.type}\n${n.action_url || ''}\nDo that, then start again with a new HT7 Pay receipt.`);
     await new Promise((q) => setTimeout(q, Number(process.env.HT7_WAIT || 3000))); now = await link('spend-request', 'retrieve', s.id); }
@@ -54,7 +55,8 @@ try {
   card = join(DIR, `card-${o.id}.json`); rmSync(card, { force: true });
   await link('spend-request', 'retrieve', s.id, '--include', 'card', '--output-file', card); const c = JSON.parse(readFileSync(card, 'utf8')), d = c.card || c, b = d.billing_address || {};
   console.log(`\nApproved. Type this card in at the store yourself. It works once, for this purchase.\n\n   Number   ${d.number}\n   Expires  ${String(d.exp_month).padStart(2, '0')}/${d.exp_year}\n   Code     ${d.cvc}\n   Name     ${b.name || ''}\n   Address  ${[b.line1, b.line2, b.city, b.state, b.postal_code].filter(Boolean).join(', ')}\n${REAL ? '' : '\n   This is a TEST card. Don\'t use it at a real store.\n'}`);
-  const done = (await ask('When you finish, type bought or stopped: ')).toLowerCase(); wipe(); card = '';
+  let done = ''; while (!['bought', 'stopped'].includes(done)) done = (await ask('When you finish, type bought or stopped: ')).toLowerCase();   // anything else, like a stray yes, just asks again
+  wipe(); card = '';
   if (done !== 'bought') { const x = await link('spend-request', 'cancel', s.id).then(() => 1, () => 0); stop(x ? 'The one-time card is canceled and its file is deleted.' : 'The card file is deleted, but I couldn\'t cancel the card. Cancel it in the Link app.'); }
   console.log(`\nDone. ${REAL ? 'Save the store\'s order number next to' : 'That was practice. Your order was'} ${o.id}.\nThe card file is deleted. Press Command + K to clear this window.\n`); process.exit(0);
 } catch (e) { stop(e.message); }
