@@ -1,0 +1,15 @@
+/* Keeps the dashboard fresh, so a purchase shows up here on its own. It only reads. Only a tap on Yes or No answers. */
+(function () {
+  var $ = function (id) { return document.getElementById(id); }, last = {}, began = Date.now(), timer;
+  var fill = function (id, html) { if (last[id] === html) return; var first = last[id] === undefined, el = $(id); last[id] = html; if (first) { var t = document.createElement(el.tagName); t.innerHTML = html; if (t.innerHTML === el.innerHTML) return; }
+    var open = [].map.call(el.querySelectorAll('details[open]'), function (d) { return d.id; }); el.innerHTML = html; open.forEach(function (i) { var d = i && $(i); if (d) d.open = true; }); if (id === 'live') el.hidden = !html; };
+  var next = function () { clearTimeout(timer); if (!document.hidden) timer = setTimeout(look, Date.now() - began < 6e5 ? 4000 : 20000); };
+  var look = function () {
+    fetch('/dashboard?live=1', { credentials: 'same-origin' }).then(function (r) { if (r.status === 401) { location.reload(); throw 0; } if (!r.ok) throw 1; return r.json(); })
+      .then(function (d) { document.title = d.title; ['h', 'p', 'spent'].forEach(function (i) { if ($(i).textContent !== d[i]) $(i).textContent = d[i]; }); fill('live', d.live); fill('buys', d.buys); next(); })
+      .catch(function (e) { if (e !== 0) next(); });
+  };
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { began = Date.now(); look(); } else clearTimeout(timer); });
+  document.addEventListener('submit', function (e) { if (e.target.target !== '_blank') clearTimeout(timer); });
+  next();
+})();

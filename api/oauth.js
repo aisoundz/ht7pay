@@ -49,7 +49,7 @@ module.exports = (req, res) => {
     if (!r) return html(400, 'Something is off', '<h1>This sign-in link isn\'t right.</h1><p>Go back to the app you came from, remove HT7 Pay, and add it again.</p>');
     if (r.bad) return go(back(r, { error: r.bad }));
     const who = post && byInvite(fromLink(one(body.invite)));
-    if (who) return go(back(r, { code: seal(key('code'), { t: 'code', n: randomBytes(9).toString('base64url'), who: who.hash, uri: r.uri, ch: r.challenge, cl: r.client, x: Date.now() + 6e4 }) }));
+    if (who) return go(back(r, { code: seal(key('code'), { t: 'code', n: randomBytes(9).toString('base64url'), who: who.hash, app: r.app, uri: r.uri, ch: r.challenge, cl: r.client, x: Date.now() + 6e4 }) }));
     const keep = { response_type: 'code', client_id: r.client, redirect_uri: r.uri, state: r.state, code_challenge: r.challenge, code_challenge_method: 'S256' };
     return html(post ? 401 : 200, 'Sign in to HT7 Pay', `<h1>Connect HT7 Pay to ${r.app}?</h1><p>${r.app} will be able to run practice purchases with you. No real money, and no card or bank is connected.</p>
 <form method="post" action="/oauth/authorize">${Object.entries(keep).map(([n, v]) => `<input type="hidden" name="${n}" value="${esc(v)}">`).join('')}<label>Your private HT7 Pay link<input type="password" name="invite" autocomplete="off" required autofocus${post ? ' aria-describedby="no" aria-invalid="true"' : ''}></label>${post ? '<p class="no" id="no" role="alert">That link didn\'t work. Copy the whole thing and try again.</p>' : ''}<button>Connect to ${r.app}</button></form><p class="small">Didn't ask for this? Close the page and nothing happens.</p>`);
@@ -57,18 +57,18 @@ module.exports = (req, res) => {
 
   if (op === 'token') {
     if (!need('POST')) return;
-    const no = (e) => json(400, { error: e }), tk = key('token'), type = one(body.grant_type); let who, client;
+    const no = (e) => json(400, { error: e }), tk = key('token'), type = one(body.grant_type); let who, client, app;
     if (type === 'authorization_code') {
       const c = open(key('code'), one(body.code), 'code'), v = one(body.code_verifier);
       if (!c || c.expired || used.has(c.n) || c.cl !== one(body.client_id) || c.uri !== one(body.redirect_uri) || !/^[\w.~-]{43,128}$/.test(v) || createHash('sha256').update(v).digest('base64url') !== c.ch) return no('invalid_grant');
-      for (const [n, x] of used) if (x < Date.now()) used.delete(n); used.set(c.n, c.x); who = c.who; client = c.cl;
+      for (const [n, x] of used) if (x < Date.now()) used.delete(n); used.set(c.n, c.x); who = c.who; client = c.cl; app = c.app;
     } else if (type === 'refresh_token') {
-      const r = open(tk, one(body.refresh_token), 'refresh'); if (!r || r.expired || (one(body.client_id) && r.cl !== createHash('sha256').update(one(body.client_id)).digest('hex'))) return no('invalid_grant'); who = r.who; client = null;
+      const r = open(tk, one(body.refresh_token), 'refresh'); if (!r || r.expired || (one(body.client_id) && r.cl !== createHash('sha256').update(one(body.client_id)).digest('hex'))) return no('invalid_grant'); who = r.who; client = null; app = r.app;
     } else return no('unsupported_grant_type');
     if (one(body.resource) && one(body.resource).replace(/\/$/, '') !== RESOURCE) return no('invalid_target');
     if (!byHash(who)) return no('invalid_grant');
-    return json(200, { access_token: seal(tk, { t: 'access', who, aud: RESOURCE, x: Date.now() + HOUR }), token_type: 'Bearer', expires_in: 3600, scope: SCOPE,
-      refresh_token: client ? seal(tk, { t: 'refresh', who, cl: createHash('sha256').update(client).digest('hex'), x: Date.now() + 180 * 24 * HOUR }) : one(body.refresh_token) });
+    return json(200, { access_token: seal(tk, { t: 'access', who, app, aud: RESOURCE, x: Date.now() + HOUR }), token_type: 'Bearer', expires_in: 3600, scope: SCOPE,
+      refresh_token: client ? seal(tk, { t: 'refresh', who, app, cl: createHash('sha256').update(client).digest('hex'), x: Date.now() + 180 * 24 * HOUR }) : one(body.refresh_token) });
   }
   return json(404, { error: 'not_found' });
 };
