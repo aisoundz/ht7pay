@@ -27,8 +27,8 @@ srv.listen(8099,async()=>{const B='http://localhost:8099',J=(p,b,h={})=>fetch(B+
    await M('initialize',{protocolVersion:'2025-11-25',capabilities:cards?{extensions:{'io.modelcontextprotocol/ui':{}}}:{},clientInfo:{name:'app'}});
    ok('tools',(await M('tools/list',{})).tools.length===(cards?5:6));const T=(name,a)=>M('tools/call',{name,arguments:a});
    const lim=(await T('set_limit',{item:'2 hard drives',limit_usd:120})).content[0].text.split('limit_code: ')[1];
-   ok('over',(await T('show_purchase',{limit_code:lim,store:'S',total_usd:150,pay_method:'card',price_is_real:false})).structuredContent.state==='blocked');
-   const s=await T('show_purchase',{limit_code:lim,store:'S',total_usd:112,pay_method:'card',price_is_real:false});
+   ok('over',(await T('show_purchase',{limit_code:lim,store:'S',total_usd:150,pay_method:'card',price_is_real:false,tax:'included',shipping:'free'})).structuredContent.state==='blocked');
+   const s=await T('show_purchase',{limit_code:lim,store:'S',total_usd:112,pay_method:'card',price_is_real:false,tax:'included',shipping:'free'});
    const y=cards?await T('answer_purchase',{yes_code:s._meta['ht7pay/yes'],answer:'yes'}):await T('person_said',{ask_code:s.content[0].text.split('ask_code: ')[1],answer:'yes',their_exact_words:'yes'});
    ok('paid',y.structuredContent.state==='paid');ok('receipt',/^Genuine/.test((await T('check_receipt',{receipt_code:y.structuredContent.code})).content[0].text))}
   list[1].on=false;ok('turned off',(await J('/mcp',{},{authorization:'Bearer '+rf.access_token})).status===401&&(await F('/oauth/token',{grant_type:'refresh_token',refresh_token:tok.refresh_token})).status===400);list[1].on=true;
