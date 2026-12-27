@@ -67,7 +67,7 @@ async function make(t) {
   R = r && r.kind ? r : own; build(); $('plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); $('title').focus({ preventScroll: true });
 }
 /* Live AI for everyone. If it's off, busy or out of budget, the simple rules in say.js take over and nothing leaves this device. */
-fetch(API).then((r) => r.json()).then((j) => { if (!j.ready) return; live = true; $('fine').textContent = 'Practice only. Nothing is really paid. What you type goes to Claude, the AI that makes your plan. We don\'t save it. Leave out account numbers.'; $('how').textContent = 'AI can make mistakes. It\'s for learning, not financial advice.'; }).catch(() => {});
+fetch(API).then((r) => r.json()).then((j) => { if (!j.ready) return; live = true; $('fine').textContent = 'Practice only. Nothing is really paid. What you type goes to your agent, which runs on Claude, an AI made by Anthropic. We don\'t save it. Leave out account numbers.'; $('how').textContent = 'Your agent can make mistakes. It\'s for learning, not financial advice.'; }).catch(() => {});
 for (const b of $('ex').querySelectorAll('button')) b.onclick = () => { $('say').value = b.dataset.say; $('type').requestSubmit(); };
 
 /* The rail: you ask, it looks, you say yes, it pays, you get a receipt. Nothing is paid without a tap. */
