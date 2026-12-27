@@ -6,7 +6,8 @@
    4. Every receipt is signed, so check_receipt can tell a real one from one somebody made up.
    Two ways in: a private link (/connect/...) or signing in (/mcp, see api/oauth.js).
    5. With a store connected (lib/store.js): a yes works once, there is an off switch and a daily limit, and every step is saved.
-      The AI can turn everything off. Only the person can turn it back on, at /controls. */
+      The AI can turn everything off. Only the person can turn it back on: with the button on the card, or at /controls.
+      Like a yes, the card's on and off codes go only to the card, never into the text the AI reads. */
 const { createHash, createHmac, randomBytes } = require('crypto');
 const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), CARD = require('../lib/card.js');
 const UI = 'ui://ht7pay/purchase-2.html', OLD_UI = 'ui://ht7pay/purchase-1.html', TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
@@ -33,7 +34,8 @@ const TOOLS = (ui) => [
 
 const say = (text, data, meta, bad) => ({ content: [{ type: 'text', text }], ...(data ? { structuredContent: data } : {}), ...(meta ? { _meta: meta } : {}), ...(bad ? { isError: true } : {}) });
 const NOTE = 'Practice only. No real money.', CONTROLS = AUTH.SITE + '/controls';
-const OFF = 'HT7 Pay is turned off, so nothing can be approved. Only the person can turn it back on, at ' + CONTROLS + '.';
+const OFF = 'HT7 Pay is turned off, so nothing can be approved. Only the person can turn it back on, with the button on the HT7 Pay card or at ' + CONTROLS + '.';
+const flip = (key, t) => seal(key, { t, n: randomBytes(9).toString('base64url'), x: Date.now() + 18e5 });   // 30 minutes, for the card only
 /* What the total leaves out, in words a person can use before they tap yes. */
 function missing(a, total, limit) {
   const tax = !['included'].includes(a.tax), ship = !['included', 'free'].includes(a.shipping), sure = a.tax === 'not_included' || a.shipping === 'not_included';
@@ -58,24 +60,29 @@ async function call(key, who, ui, name, a) {
   const saved = LEDGER.on(), note = async (r) => { if (saved) await LEDGER.note(who, r); };
   if (name === 'set_limit') {
     const item = clean(a.item, 80), limit = cents(a.limit_usd); if (!item || !limit) return say('I need what they want and the most they will pay. Ask the person.', null, null, true);
-    if (saved && (await LEDGER.state(who)).stopped) return say(OFF, null, null, true);
-    await note({ kind: 'asked', item, limit });
-    return say(`Limit sealed: ${item}, up to ${usd(limit)}. It can't be raised. Now find one option and call show_purchase.\nlimit_code: ${seal(key, { t: 'limit', item, limit, x: Date.now() + 864e5 })}`);
+    const off = saved && (await LEDGER.state(who)).stopped; await note({ kind: 'asked', item, limit });
+    return say(`${off ? OFF + ' Still call show_purchase, so they see the card with that button. Nothing will be bought.\n' : ''}Limit sealed: ${item}, up to ${usd(limit)}. It can't be raised. Now find one option and call show_purchase.\nlimit_code: ${seal(key, { t: 'limit', item, limit, x: Date.now() + 864e5 })}`);
   }
   if (name === 'show_purchase') {
     const l = open(key, a.limit_code, 'limit'), store = clean(a.store, 60), total = cents(a.total_usd);
     if (!l) return say('Blocked. There is no real limit behind this purchase, so the person never asked for it. Ask them what they want and call set_limit first.', { state: 'blocked', why: 'Nobody asked for this.', item: 'Unknown request', store, limit: 0, total }, null, true);
     if (l.expired) return say('That limit is over a day old. Ask the person if they still want it, then call set_limit again.', null, null, true);
     if (!store || !total) return say('I need the store and the full price.', null, null, true);
-    const base = { item: l.item, store, limit: l.limit, total, real: a.price_is_real === true }, stopIt = async (why, text) => { await note({ kind: 'blocked', item: l.item, store, limit: l.limit, total, why }); return say(text, { ...base, state: 'blocked', why }); };
-    if (saved) { const s = await LEDGER.state(who); if (s.stopped) return stopIt('HT7 Pay is turned off.', OFF); if (s.spent + total > s.limit) return stopIt(`This would pass your daily limit of ${usd(s.limit)}.`, `Blocked. ${usd(total)} would pass their daily limit of ${usd(s.limit)}. They have used ${usd(s.spent)} today. Only the person can change it, at ${CONTROLS}.`); }
+    const base = { item: l.item, store, limit: l.limit, total, real: a.price_is_real === true }, stopIt = async (why, text, off) => { await note({ kind: 'blocked', item: l.item, store, limit: l.limit, total, why }); return say(text, { ...base, state: off ? 'off' : 'blocked', why }, off ? { 'ht7pay/on': flip(key, 'on') } : null); };
+    if (saved) { const s = await LEDGER.state(who); if (s.stopped) return stopIt('HT7 Pay is turned off.', OFF, true); if (s.spent + total > s.limit) return stopIt(`This would pass your daily limit of ${usd(s.limit)}.`, `Blocked. ${usd(total)} would pass their daily limit of ${usd(s.limit)}. They have used ${usd(s.spent)} today. Only the person can change it, at ${CONTROLS}.`); }
     if (['gift_card', 'wire', 'crypto', 'payment_app'].includes(a.pay_method)) return stopIt(`It wants ${a.pay_method.replace('_', ' ')}. That's hard to get back.`, `Blocked. ${store} wants to be paid by ${a.pay_method.replace('_', ' ')}. That money is hard to get back, and it's how a lot of scams get paid. Tell the person and look for a different seller.`);
     if (total > l.limit) return stopIt(`${usd(total - l.limit)} over your limit.`, `Blocked. ${usd(total)} is ${usd(total - l.limit)} over their ${usd(l.limit)} limit. Find something cheaper. Only the person can set a new limit.`);
     const gap = missing(a, total, l.limit), warn = gap ? ` ${gap.title} ${gap.text}`.replace(/your/g, 'their') : '';
-    const ask = { item: l.item, store, limit: l.limit, total, n: randomBytes(9).toString('base64url'), x: Date.now() + 18e5 }, show = { ...base, state: 'ask', ...(gap ? { gap } : {}) }, yes = seal(key, { ...ask, t: 'yes' });
+    const ask = { item: l.item, store, limit: l.limit, total, n: randomBytes(9).toString('base64url'), x: Date.now() + 18e5 }, show = { ...base, state: 'ask', ...(gap ? { gap } : {}) }, yes = { 'ht7pay/yes': seal(key, { ...ask, t: 'yes' }), ...(saved ? { 'ht7pay/off': flip(key, 'off') } : {}) };
     await note({ kind: 'found', item: l.item, store, limit: l.limit, total, ...(gap ? { missing: gap.title } : {}) });
-    if (ui) return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn} A card is showing with Yes and No. Stop here and let the person tap it. You can't approve it, and nothing is bought until they do. ${NOTE}`, show, { 'ht7pay/yes': yes });
-    return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn} If a card is showing, let the person tap Yes or No. If not, tell them about anything not included, ask "OK to buy?" and stop. Nothing is bought until they answer. ${NOTE}\nask_code: ${seal(key, { ...ask, t: 'ask' })}`, show, { 'ht7pay/yes': yes });
+    if (ui) return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn} A card is showing with Yes and No. Stop here and let the person tap it. You can't approve it, and nothing is bought until they do. ${NOTE}`, show, yes);
+    return say(`${l.item} from ${store} is ${usd(total)}, under their ${usd(l.limit)} limit.${warn} If a card is showing, let the person tap Yes or No. If not, tell them about anything not included, ask "OK to buy?" and stop. Nothing is bought until they answer. ${NOTE}\nask_code: ${seal(key, { ...ask, t: 'ask' })}`, show, yes);
+  }
+  if (name === 'answer_purchase' && saved) {       // the card's on and off buttons
+    const off = open(key, a.yes_code, 'off'), on = open(key, a.yes_code, 'on');
+    if ((off && off.expired) || (on && on.expired)) return say('That button ran out after 30 minutes. Nothing changed.', { state: 'error', why: 'This button ran out after 30 minutes. Ask your agent for a new card.' }, null, true);
+    if (off) { await LEDGER.stop(who, 'you'); return say('The person turned HT7 Pay off. Nothing can be approved until they turn it back on.', { state: 'off', why: 'HT7 Pay is turned off.' }, { 'ht7pay/on': flip(key, 'on') }); }
+    if (on) { await LEDGER.start(who); return say('The person turned HT7 Pay back on. If they still want something, call show_purchase again.', { state: 'on' }, { 'ht7pay/off': flip(key, 'off') }); }
   }
   if (name === 'answer_purchase' || (name === 'person_said' && !ui)) {
     const card = name === 'answer_purchase', o = open(key, card ? a.yes_code : a.ask_code, card ? 'yes' : 'ask');
@@ -86,7 +93,7 @@ async function call(key, who, ui, name, a) {
   }
   if (name === 'stop_everything') {
     if (!saved) return say('The off switch needs saved records, which are not connected yet. Practice mode has no money to stop.', null, null, true);
-    await LEDGER.stop(who, 'your agent'); return say('HT7 Pay is off. Nothing can be approved until the person turns it back on at ' + CONTROLS + '.');
+    await LEDGER.stop(who, 'your agent'); return say('HT7 Pay is off. Nothing can be approved until the person turns it back on, with the button on the HT7 Pay card or at ' + CONTROLS + '.');
   }
   if (name === 'check_receipt') {
     const r = open(key, a.receipt_code, 'receipt'); if (!r) return say('Not genuine. HT7 Pay never made this receipt, so don\'t trust it.');
