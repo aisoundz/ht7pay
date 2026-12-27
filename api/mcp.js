@@ -12,7 +12,7 @@
       Those codes also carry the purchase on the card, so turning HT7 Pay back on goes straight back to it. Every check runs
       again first, and it keeps the same one-time number, so a purchase that was already answered never comes back. */
 const { createHash, createHmac, randomBytes } = require('crypto');
-const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), CARD = require('../lib/card.js'), SHOP = require('../lib/shop.js');
+const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), REAL = require('../lib/real.js'), CARD = require('../lib/card.js'), SHOP = require('../lib/shop.js');
 const UI = 'ui://ht7pay/purchase-10.html', OLD_UI = ['ui://ht7pay/purchase-9.html', 'ui://ht7pay/purchase-8.html', 'ui://ht7pay/purchase-7.html', 'ui://ht7pay/purchase-6.html', 'ui://ht7pay/purchase-5.html', 'ui://ht7pay/purchase-4.html', 'ui://ht7pay/purchase-3.html', 'ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -61,7 +61,7 @@ const personKey = (who) => createHmac('sha256', AUTH.key('seal')).update(who.has
 async function decide(key, who, o, answer) {
   const id = 'HT7-' + sha(o.n).slice(0, 8).toUpperCase(), base = { item: o.item, store: o.store, limit: o.limit, total: o.total, ...(o.parts ? { parts: o.parts } : {}) }, shop = shopOf(o.real, o.store, o.link), facts = SHOP.about(o.info, o.store, o.real), named = o.info && o.info.product ? { product: o.info.product } : {}, bad = (why) => say(`${why} Nothing was paid.`, { state: 'error', why: `${why} Nothing was paid.` }, null, true);
   if (LEDGER.on()) {
-    const [is, x, y] = await LEDGER.decide(who, answer === 'yes' ? 'yes' : 'no', o, { kind: answer === 'yes' ? 'yes' : 'no', id, ...base, ...named, ...(shop && shop.site ? { site: shop.site } : {}), ...(o.info && o.info.by ? { by_seller: o.info.by } : {}), ...(o.info && o.info.from ? { from: o.info.from } : {}) });
+    const [is, x, y] = await LEDGER.decide(who, answer === 'yes' ? 'yes' : 'no', o, { kind: answer === 'yes' ? 'yes' : 'no', id, ...base, ...named, ...(shop && shop.site ? { site: shop.site } : {}), ...(shop && shop.ok ? { url: shop.url } : {}), ...(o.info && o.info.by ? { by_seller: o.info.by } : {}), ...(o.info && o.info.from ? { from: o.info.from } : {}) });
     if (['yes', 'no', 'used'].includes(is)) await LEDGER.drop(who, o.n).catch(() => {});
     if (is === 'used') return say(`They already answered this one: ${x}. Each answer works once. ${NOTE}`, { state: 'error', why: `You already said ${x} to this one. Each answer works once.` }, null, true);
     if (is === 'stopped') return bad('HT7 Pay is turned off.');
@@ -145,6 +145,7 @@ async function call(key, who, ui, name, a) {
     if (!saved) return say('HT7 Pay has no saved records yet, so ask the person.');
     const w = (await LEDGER.waiting(who))[0]; if (w) return say(`Still waiting for their answer: ${w.item} from ${w.store}, ${usd(w.total)}. They can tap Yes or No on the card or at ${CONTROLS}. ${NOTE}`);
     const d = (await LEDGER.recent(who, 50)).find((r) => r.genuine && (r.kind === 'yes' || r.kind === 'no')); if (!d) return say('No answered purchases yet.');
+    const go = await REAL.get(who, d.id); if (go) return say(`Order ${d.id}, ${d.item} from ${d.store}, ${usd(d.total)}, is a REAL purchase the person started on their dashboard. It stands at: ${{ queued: 'starting', asked: 'waiting for their yes in Link', card: 'approved in Link, not bought yet. They finish it at the store', bought: 'they say they bought it', stopped: 'stopped, not bought', failed: 'didn\'t go through' }[go.state]}. You can\'t move it along. Only they can.`);
     const t = d.kind === 'yes' && LINK.ready() ? await LINK.status(who, d.id).catch(() => null) : null;
     return say(`Their newest answer was ${d.kind}: ${d.item} from ${d.store}, ${usd(d.total)}, order ${d.id}.${t ? ` The Link test request is "${clean(t.status, 30)}".` : ''} ${NOTE}`);
   }
