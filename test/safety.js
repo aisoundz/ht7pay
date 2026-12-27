@@ -20,7 +20,18 @@ const c = require('crypto'), R = require('path').join(__dirname, '..') + '/';
   const flip = (c, answer = 'yes') => T('answer_purchase', { yes_code: c, answer }); let o = await show(10, 20); ok('off: card has the on button, no yes', st(o) === 'off' && o._meta['ht7pay/on'] && !o._meta['ht7pay/yes']); ok('the on code is not in the text', !JSON.stringify([o.content, o.structuredContent]).includes(o._meta['ht7pay/on']));
   ok('off code cannot turn on', st(await flip(s._meta['ht7pay/off'])) === 'off' && (await L.state(who)).stopped); ok('a yes code cannot turn on', st(await flip(s._meta['ht7pay/yes'])) === 'error' && (await L.state(who)).stopped);
   const lc = await lim(5); await flip(lc); ok('a limit code cannot turn on', (await L.state(who)).stopped); await T('person_said', { ask_code: o._meta['ht7pay/on'], answer: 'yes', their_exact_words: 'on' }); ok('typed words cannot turn on', (await L.state(who)).stopped);
-  ok('card turns on', st(await flip(o._meta['ht7pay/on'])) === 'on' && !(await L.state(who)).stopped); o = await show(10, 20); ok('card turns off', st(await flip(o._meta['ht7pay/off'])) === 'off' && (await L.state(who)).stopped);
+  ok('card turns on', st(await flip(o._meta['ht7pay/on'])) === 'ask' && !(await L.state(who)).stopped); o = await show(10, 20); ok('card turns off', st(await flip(o._meta['ht7pay/off'])) === 'off' && (await L.state(who)).stopped);
+  // back on goes straight back to the purchase
+  const M = (r, x) => (r._meta || {})['ht7pay/' + x]; await L.start(who); await L.setLimit(who, 100000);
+  o = await show(16.5, 20); let w = await flip(M(o, 'off')); ok('off keeps nothing to approve', st(w) === 'off' && !M(w, 'yes')); w = await flip(M(w, 'on'));
+  ok('back to the same purchase', st(w) === 'ask' && w.structuredContent.total === 1650 && w.structuredContent.limit === 2000 && M(w, 'yes') && M(w, 'off')); ok('the new yes is not in the text', !JSON.stringify([w.content, w.structuredContent]).includes(M(w, 'yes')) && !/ask_code/.test(w.content[0].text));
+  const pair = await Promise.all([tap(o), tap(w)]); ok('old and new yes: only one works', pair.filter((r) => st(r) === 'paid').length === 1);
+  w = await flip(M(await flip(M(w, 'off')), 'on')); ok('an answered purchase never comes back', st(w) === 'on' && !M(w, 'yes'));
+  await L.stop(who, 'you'); o = await show(16.5, 20); w = await flip(M(o, 'on')); ok('found while off, shown when on', st(w) === 'ask' && st(await tap(w)) === 'paid');
+  await L.stop(who, 'you'); o = await show(30, 20); ok('over the limit stays blocked after on', st(await flip(M(o, 'on'))) === 'blocked');
+  await L.stop(who, 'you'); o = await show(16.5, 20, { pay_method: 'gift_card' }); w = await flip(M(o, 'on')); ok('gift card stays blocked after on', st(w) === 'blocked' && !M(w, 'yes'));
+  o = await show(16.5, 20); w = await flip(M(o, 'off')); await L.setLimit(who, 100); ok('daily limit is checked again', st(await flip(M(w, 'on'))) === 'blocked'); await L.setLimit(who, 100000);
+  s = await show(10, 20); await L.stop(who, 'you');
   // controls page
   const SITE = 'https://ht7pay.vercel.app', P = (body, cookie, origin = SITE) => call(ctl, { body, headers: { origin, cookie } });
   ok('locked without sign in', /Open my controls/.test((await call(ctl, { method: 'GET' })).body)); ok('wrong link', (await P({ do: 'in', invite: 'z'.repeat(40) })).status === 401);
