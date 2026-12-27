@@ -20,7 +20,7 @@ const page = (title, inner) => `<!DOCTYPE html><html lang="en"><head><meta chars
 @font-face{font-family:Jost;font-weight:400;font-display:swap;src:url(/jost-400.woff2) format("woff2")}@font-face{font-family:Jost;font-weight:600;font-display:swap;src:url(/jost-600.woff2) format("woff2")}
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:linear-gradient(118deg,#000 58%,#3a060a);color:#fff;font:18px/1.45 Jost,"Century Gothic",system-ui,sans-serif}
 main{width:100%;max-width:440px;display:grid;gap:16px}b{font-size:22px;font-weight:600}h1{font-size:34px;line-height:1.08;font-weight:600;letter-spacing:-.015em;margin:0}p{margin:0;color:#d5d6d8}form,label{display:grid;gap:12px}label{gap:6px}
-input{font:inherit;width:100%;min-height:52px;padding:10px 14px;border-radius:6px;border:1px solid #a9abad;background:#000;color:#fff}button{font:600 20px/1.2 inherit;font-family:inherit;min-height:54px;border-radius:6px;border:1px solid #D30C19;background:#D30C19;color:#fff;cursor:pointer}
+input{font:inherit;width:100%;min-height:52px;padding:10px 14px;border-radius:6px;border:1px solid #a9abad;background:#000;color:#fff}button{font:inherit;font-size:20px;font-weight:600;min-height:54px;border-radius:6px;border:1px solid #D30C19;background:#D30C19;color:#fff;cursor:pointer}
 .no{color:#ff8a90}.small{font-size:16px}:focus-visible{outline:3px solid #fff;outline-offset:3px}</style></head><body><main><b>HT7 Pay</b>${inner}</main></body></html>`;
 
 /* Reads and checks a sign-in request. Returns null unless the app and the return address both match what was registered. */
