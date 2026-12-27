@@ -20,15 +20,24 @@ function build() {
   $('ask').innerHTML = '';
   if (R.kind === 'decline') { show('I can\'t plan that one.', R.say, []); return; }
   if (R.kind === 'question') { show('One quick question.', '', []); $('ask').innerHTML = `<form><label for="q" style="font-size:21px;font-weight:600">${esc(R.say)}</label><input id="q" style="width:100%" autocomplete="off" maxlength="300"><button>Next</button></form>`; $('ask').firstChild.onsubmit = (e) => { e.preventDefault(); const v = $('q').value.trim(); if (v) make(said + '\n' + R.say + ' ' + v); else $('q').focus(); }; return; }
+  if (R.kind === 'bills') {
+    show((R.hello ? R.hello + ' ' : '') + 'Which bills do you have?', 'I can\'t see your real bills, so tap the ones you have. I\'ll line them up, and nothing gets paid until you say yes.', []);
+    const on = new Set(R.picked), base = { ...R, kind: 'money', once: true }; $('ask').innerHTML = `<div class="tap" role="group" aria-label="Your bills">${SAY.BILLS.map((n) => `<button type="button" aria-pressed="${on.has(n)}">${esc(n)}</button>`).join('')}</div><button type="button" class="wide" id="these"></button><button type="button" class="quiet" id="sample">Just show me with example bills</button>`;
+    const n = () => { $('these').disabled = !on.size; $('these').textContent = on.size ? `Next: ${on.size} bill${on.size > 1 ? 's' : ''}` : 'Tap your bills first'; }; n();
+    for (const b of $('ask').querySelectorAll('.tap button')) b.onclick = () => { const v = b.textContent; on.has(v) ? on.delete(v) : on.add(v); b.setAttribute('aria-pressed', on.has(v)); n(); };
+    const go = (r) => { R = r; build(); $('plan').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); };
+    $('these').onclick = () => go({ ...base, asks: SAY.BILLS.filter((x) => on.has(x)).map((name, i, a) => ({ name, qty: 1, bill: true, need: true, by: '', step: a.length > 1 ? `${i + 1} of ${a.length}` : '' })), notes: [...R.notes, 'You didn\'t give due dates, so I lined them up for today.'] });
+    $('sample').onclick = () => go({ ...base, have: null, pays: [], bills: [['Rent', 140000, 1], ['Phone bill', 8500, 12], ['Power bill', 12000, 15], ['Internet bill', 6000, 20]].map(([name, amt, day]) => ({ name, amt, day, flex: false, once: true })), notes: ['These are example bills, not yours.'] }); return;
+  }
   if (R.kind === 'job') {
     const total = budget || R.total, rows = SAY.split(total, R.items);
     show(`Here's your ${R.name} plan${R.where ? ' for ' + R.where : ''}.`, R.guessed && !budget ? `You didn't give a budget, so I started with ${usd(total)}. Change it and the plan changes.` : `This splits ${usd(total)} in the order to pay it.`, rows.map((r, i) => ({ ...r, name: r.keep ? r.name : i + 1 + '. ' + r.name, plain: r.name, pay: !r.keep, t: 'quote' })), [...(R.notes || []), 'These amounts are a starting split, not real prices. Get quotes before you commit.'].join(' '));
     question('Your budget', total, (v) => { budget = v; build(); }); return;
   }
   const s = { ...R, bills: [...R.bills], buys: [...R.buys] };
-  for (const a of R.asks) { const v = price[a.name]; if (!v) continue; const n = a.qty > 1 ? a.qty + ' ' + low(a.name) : a.name; if (a.bill) s.bills.push({ name: a.name, amt: v, day: a.by ? H.parseISO(a.by).getDate() : new Date().getDate(), flex: false }); else s.buys.push({ name: n, amt: v * a.qty, need: a.need, by: a.by }); }
+  for (const a of R.asks) { const v = price[a.name]; if (!v) continue; const n = a.qty > 1 ? a.qty + ' ' + low(a.name) : a.name; if (a.bill) s.bills.push({ name: a.name, amt: v, day: a.by ? H.parseISO(a.by).getDate() : new Date().getDate(), flex: false, once: !!R.once }); else s.buys.push({ name: n, amt: v * a.qty, need: a.need, by: a.by }); }
   const miss = R.asks.find((a) => !price[a.name]);
-  if (miss) { show('One quick question.', '', []); question(miss.bill ? `How much is ${low(miss.name)}?` : `What's the most you'd pay for ${miss.qty > 1 ? 'each of the ' + miss.qty + ' ' : ''}${low(miss.name)}?`, 0, (v) => { price[miss.name] = v; build(); $('title').scrollIntoView(); }); return; }
+  if (miss) { show(miss.step ? `Bill ${miss.step}.` : 'One quick question.', '', []); question(miss.bill ? `How much is your ${low(miss.name)}?` : `What's the most you'd pay for ${miss.qty > 1 ? 'each of the ' + miss.qty + ' ' : ''}${low(miss.name)}?`, 0, (v) => { price[miss.name] = v; build(); $('title').scrollIntoView(); if ($('q')) $('q').focus({ preventScroll: true }); }); return; }
   if (!s.bills.length && !s.buys.length && !s.weekly) {
     show(s.have || s.pays.length ? 'Got the money part. What do you need to pay or buy?' : 'I can\'t plan that one yet.', s.have || s.pays.length ? 'Add a bill or something you want, like "rent $1,400 on the 1st."' : 'Tell me what you want to pay for, buy or put on. Like "plan a party with $500," "buy running shoes under $90," or your bills and payday.', []); return;
   }
@@ -45,7 +54,7 @@ function build() {
   const later = P.shop.filter((x) => x.day === null || x.held), rows = [...P.fixes.map((f) => ({ hot: true, name: `First, ask to move your ${low(f.name)} date`, amt: 0, why: `Ask for ${date(f.to)} instead of ${date(f.from)}. That's what makes this work.` })),
     ...P.moves.filter((m) => m.day <= 31 && m.kind !== 'weekly').map((m) => ({ name: m.kind === 'pay' ? 'Payday' : m.name, amt: Math.abs(m.amt), in: m.kind === 'pay', pay: m.kind !== 'pay', t: m.kind === 'buy' ? 'buy' : 'bill', day: m.day, why: m.kind === 'pay' ? date(m.day) : (m.kind === 'buy' ? (m.day === 0 ? 'Safe to buy today. ' : 'Wait until ' + date(m.day) + '. That\'s when it\'s safe. ') + where(m.name) : 'Pay it ' + low(date(m.day)) + '.').trim() })),
     ...later.map((x) => ({ name: x.name, amt: x.amt, why: x.held ? `Not yet. ${date(x.day)} is the first day you can afford it.` : 'Not yet. It doesn\'t fit in the next 30 days.' }))];
-  let bal = s.have || 0; for (const x of rows) { if (x.in) bal += x.amt; else if (x.pay) { if (bal >= x.amt) bal -= x.amt; else { x.pay = false; x.why = `Your agent won't pay this. There isn't enough money on ${date(x.day)}.`; } } }
+  let bal = s.have || 0; for (const x of rows) { if (x.in) bal += x.amt; else if (x.pay) { if (bal >= x.amt) bal -= x.amt; else { x.pay = false; x.why = `Your agent won't pay this. There isn't enough money ${x.day ? 'on ' + date(x.day) : 'today'}.`; } } }
   if (s.weekly) notes.unshift(`I set aside ${usd(s.weekly)} a week for everyday spending.`); show(a, b, rows, notes.join(' '));
 }
 $('type').onsubmit = (e) => { e.preventDefault(); const t = $('say').value.trim(); if (!t) { $('say').focus(); return; } $('say').blur(); make(t); };
