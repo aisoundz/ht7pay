@@ -12,7 +12,7 @@
       again first, and it keeps the same one-time number, so a purchase that was already answered never comes back. */
 const { createHash, createHmac, randomBytes } = require('crypto');
 const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), CARD = require('../lib/card.js');
-const UI = 'ui://ht7pay/purchase-4.html', OLD_UI = ['ui://ht7pay/purchase-3.html', 'ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
+const UI = 'ui://ht7pay/purchase-5.html', OLD_UI = ['ui://ht7pay/purchase-4.html', 'ui://ht7pay/purchase-3.html', 'ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const cents = (v) => { const n = Math.round(Number(v) * 100); return Number.isFinite(n) && n > 0 && n <= 1e8 ? n : 0; };

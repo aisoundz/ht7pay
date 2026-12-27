@@ -86,10 +86,10 @@ const SCAM = { name: '"Final notice" text', amt: 24900 };
 /* Practice prices. A bill costs what the person said. Everything else lands at or under the limit, never over. */
 const found = (r, i) => r.t === 'bill' || r.amt < 500 ? r.amt : Math.min(r.amt, Math.round(r.amt * [.93, .97, .9, 1, .95][i % 5] / 100) * 100);
 $('ok').onclick = () => {
-  const me = ++run, list = items.map((r, i) => ({ name: r.plain || r.name, max: r.amt, amt: found(r, i), t: r.t })), one = list[0], rest = list.slice(1), Q = [], paid = [], no = []; let scam = false;
-  $('pay').hidden = false; $('busy').textContent = 'Your agent\'s on it.'; $('end').innerHTML = ''; $('now').hidden = false; facts(['', '', '', '', '']); lock(false); $('skip').hidden = true;
+  const me = ++run, list = items.map((r, i) => ({ name: r.plain || r.name, max: r.amt, amt: found(r, i), t: r.t })), one = list[0], rest = list.slice(1), Q = [], paid = [], no = []; let scam = false, cur = null;
+  $('pay').hidden = false; $('busy').textContent = 'Your agent\'s on it.'; $('end').innerHTML = ''; $('now').hidden = false; facts(['', '', '', '', '']); lock(false); $('skip').hidden = true; $('halt').hidden = false;
   const add = (ms, fn) => Q.push({ ms, fn }), sum = (a) => a.reduce((t, r) => t + r.amt, 0);
-  const next = () => { if (me !== run) return; clearTimeout(timer); const q = Q.shift(); if (!q) return finish(); if (q.ask) { $('skip').hidden = true; q.ask(); return; } $('skip').hidden = false; $('rail').style.setProperty('--s', Math.min(500, q.ms * .8) + 'ms'); q.fn(); timer = setTimeout(next, q.ms); };
+  const next = () => { if (me !== run) return; clearTimeout(timer); const q = cur = Q.shift(); if (!q) return finish(); if (q.ask) { $('skip').hidden = true; q.ask(); return; } $('skip').hidden = false; $('rail').style.setProperty('--s', Math.min(500, q.ms * .8) + 'ms'); q.fn(); timer = setTimeout(next, q.ms); };
   const decide = (h, p, yes, nope, onYes, onNo, rows) => { stop(2); fact(2, 'Waiting'); lock(false); tell(h, p); if (rows) $('now').insertAdjacentHTML('beforeend', `<ul class="sub">${rows.map((r) => `<li><span>${esc(r.name)}</span><span>${usd(r.amt)}</span></li>`).join('')}</ul>`); const d = document.createElement('div'); d.className = 'pick'; d.innerHTML = `<button type="button">${yes}</button><button type="button" class="ghost">${nope}</button>`; $('now').append(d); [onYes, onNo].forEach((f, i) => { d.children[i].onclick = () => { if (me !== run) return; $('now').focus({ preventScroll: true }); f(); next(); }; }); };
   add(2200, () => { stop(0); fact(0, cap(one.max, one.t === 'bill')); tell(one.name, one.t === 'bill' ? `You asked your agent to pay it. The bill is ${usd(one.max)}.` : `You asked for it. Your limit is ${usd(one.max)}.`); });
   add(3200, () => { stop(1); fact(1, usd(one.amt)); const over = usd(Math.round(one.max * 1.09 / 100) * 100 + 100); if (one.t === 'bill') tell('Checking the bill', 'Right company? Right amount? Not paid already? All good.'); else if (/permit|licens|register|deposit|application/i.test(one.name)) tell('Checking the cost', `It comes to ${usd(one.amt)}. You set aside ${usd(one.max)}, so that works. (Practice prices.)`); else tell(one.t === 'quote' ? 'Getting quotes' : 'Checking stores', `One wants ${over}. That's over your limit. Another wants ${usd(one.amt)}. That works. (Practice prices.)`); });
@@ -105,12 +105,19 @@ $('ok').onclick = () => {
     const ms = Math.min(420, 9000 / (rest.length * 3)); paid.push(...rest); Q.unshift(...rest.flatMap((r) => [2, 3, 4].map((k) => ({ ms, fn: () => { stop(k); if (k === 2) { facts([cap(r.max, r.t === 'bill'), usd(r.amt), 'Yes', '', '']); lock(true); tell(r.name, usd(r.amt)); } else fact(k, k === 3 ? 'Paid' : 'Saved'); } }))));
   }, () => { no.push(...rest); }, rest); } });
   function finish() {
-    $('busy').textContent = paid.length ? 'Done.' : 'Nothing paid.'; $('skip').hidden = $('now').hidden = true; const t = sum(paid), max = paid.reduce((a, r) => a + r.max, 0); if (paid.length) { stop(4); lock(true); facts([cap(max, paid.every((r) => r.t === 'bill')), usd(t), 'Yes', 'Paid', 'Saved']); } else { stop(2, true); lock(false); fact(2, 'No'); } const under = paid.reduce((a, r) => a + r.max - r.amt, 0), li = (r, v, c) => `<li${c ? ' class="x"' : ''}><span>${esc(r.name)}</span><span>${v}</span></li>`;
+    $('busy').textContent = paid.length ? 'Done.' : 'Nothing paid.'; $('skip').hidden = $('halt').hidden = $('now').hidden = true; const t = sum(paid), max = paid.reduce((a, r) => a + r.max, 0); if (paid.length) { stop(4); lock(true); facts([cap(max, paid.every((r) => r.t === 'bill')), usd(t), 'Yes', 'Paid', 'Saved']); } else { stop(2, true); lock(false); fact(2, 'No'); } const under = paid.reduce((a, r) => a + r.max - r.amt, 0), li = (r, v, c) => `<li${c ? ' class="x"' : ''}><span>${esc(r.name)}</span><span>${v}</span></li>`;
     $('end').innerHTML = `<div class="stack"><div class="paper" id="paper" tabindex="-1"><h3>Receipt</h3><ul>${paid.map((r) => li(r, usd(r.amt))).join('')}${no.map((r) => li(r, 'You said no')).join('')}${scam ? li(SCAM, 'Blocked', 1) : ''}</ul><p class="tot"><span>Paid</span><span>${usd(t)}</span></p>${under ? `<p>${usd(under)} under your limit.</p>` : ''}<p class="small">Practice only. Nothing was really paid.</p></div><p class="lead">${paid.length ? 'That\'s agentic payments. You set the limit, the agent does the work, and nothing gets paid until you say yes.' : 'You said no, so nothing got paid. That\'s how it should work.'}</p><div><button type="button" id="again" class="wide">Try another one</button></div></div>`;
     $('again').onclick = () => { $('say').value = ''; $('plan').hidden = $('pay').hidden = true; scrollTo(0, 0); $('say').focus(); }; $('paper').scrollIntoView({ block: 'nearest', behavior: calm() ? 'auto' : 'smooth' });
   }
   /* Skipping only skips the animation. It always stops at the next yes or no. */
   $('skip').onclick = () => { clearTimeout(timer); while (Q.length && !Q[0].ask) Q.shift().fn(); next(); };
+  /* The off switch. Only the person can turn it back on, and it picks up at the same step. */
+  $('halt').onclick = () => {
+    if (me !== run) return; clearTimeout(timer); const busy = $('busy').textContent; $('busy').textContent = 'Your agent is off.'; $('skip').hidden = $('halt').hidden = true; lock(false);
+    tell('Stopped.', 'Nothing can be paid until you turn it back on. Your agent can\'t do that.');
+    const d = document.createElement('div'); d.className = 'pick'; d.innerHTML = '<button type="button">Turn it back on</button>'; $('now').append(d);
+    d.firstChild.onclick = () => { if (me !== run) return; $('busy').textContent = busy; $('halt').hidden = false; $('now').focus({ preventScroll: true }); Q.unshift(cur); next(); }; d.firstChild.focus({ preventScroll: true });
+  };
   $('pay').scrollIntoView({ behavior: calm() ? 'auto' : 'smooth' }); next();
 };
 }
