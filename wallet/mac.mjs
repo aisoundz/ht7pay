@@ -1,6 +1,6 @@
 /* HT7 Pay on your Mac. It connects the dashboard to your Link wallet, where Link is already signed in.
    Start it once and leave it open:   node ht7-mac.mjs
-   It asks Link for a card only after you said "for real" on your dashboard, $25 at most, and Link asks you again.
+   When your agent finds something in Regular, this asks Link, $25 at most. Your yes in Link is the only yes.
    The card shows here and nowhere else. It is never sent to HT7 Pay or to an agent. Needs @stripe/link-cli. */
 import { execFile } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
@@ -26,9 +26,9 @@ process.on('exit', wipe); for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) proce
 async function ask(o) {
   const host = (() => { try { const u = new URL(o.url); return u.protocol === 'https:' ? u.hostname.replace(/^www\./, '') : ''; } catch { return ''; } })();
   if (!Number.isInteger(o.total) || o.total <= 0 || o.total > MAX) return tell(o.id, 'failed', { why: `Over the ${usd(MAX)} cap on this Mac.` });
-  if (!host || !o.site || (host !== o.site && !host.endsWith('.' + o.site))) return tell(o.id, 'failed', { why: 'The store page doesn\'t match the address you said yes to.' });
+  if (!host || !o.site || (host !== o.site && !host.endsWith('.' + o.site))) return tell(o.id, 'failed', { why: 'The store page doesn\'t match the store\'s address.' });
   say(`\n${o.item} from ${o.store}, ${usd(o.total)}. Asking Link...`);
-  const make = () => link('spend-request', 'create', '--amount', String(o.total), '--currency', 'usd', '--merchant-name', o.store, '--merchant-url', o.url, '--context', `${o.item} from ${o.store} for ${usd(o.total)}, with tax and shipping. You set a limit of ${usd(o.limit)} in HT7 Pay and said yes on your dashboard, for real. HT7 Pay order ${o.id}.`, '--total', `type:total,display_text:Total,amount:${o.total}`, '--idempotency-key', `${o.id}-real`);
+  const make = () => link('spend-request', 'create', '--amount', String(o.total), '--currency', 'usd', '--merchant-name', o.store, '--merchant-url', o.url, '--context', `${o.item} from ${o.store} for ${usd(o.total)}, with tax and shipping. You set a limit of ${usd(o.limit)} in HT7 Pay Regular. Approving this here is your yes, for real money. HT7 Pay order ${o.id}.`, '--total', `type:total,display_text:Total,amount:${o.total}`, '--idempotency-key', `${o.id}-real`);
   now = { id: o.id, ref: '', state: 'queued' }; let s;
   for (let i = 0; ; i++) {
     try { s = await make(); break; } catch (e) {
@@ -40,7 +40,7 @@ async function ask(o) {
   if (!/^lsrq_\w+$/.test(s.id || '')) { now = null; return tell(o.id, 'failed', { why: 'Link didn\'t give us a request.' }); }
   now = { id: o.id, ref: s.id, state: 'asked', until: Date.now() + 30 * 6e4, o };
   if (!(await tell(o.id, 'asked', { ref: s.id, approve: String(s.approval_url || '') }))) { await cancel(s.id); now = null; return say('That one was stopped. Nothing was bought.'); }
-  say('Approve it from your HT7 Pay dashboard.');
+  say('Approve it in Link. The button is in your agent\'s chat and on your HT7 Pay dashboard.');
 }
 async function check() {
   const s = await link('spend-request', 'retrieve', now.ref), n = s.status === 'requires_action' && ((s.status_details || {}).requires_action || {}).next_action;
