@@ -289,4 +289,6 @@ module.exports = async (req, res) => {
   return out.length ? send(200, Array.isArray(body) ? out : out[0]) : send(202);
 };
 module.exports.decide = (who, o, answer) => who.real ? Promise.reject(new Error('practice only')) : decide(personKey(who), who, o, answer);
+/* The Shop screen: no agent, so HT7 Pay looks by itself. Same checks, same ranking, same one-time number. */
+module.exports.shop = async (who, item, limit, found) => { const n = once(), r = await choices(personKey(who), who, true, { l: { item, limit }, c: found, n }); return { ...r.structuredContent, n, pics: (r._meta || {})['ht7pay/pics'] || [] }; };
 module.exports.partsOf = split; module.exports.sift = sift;
