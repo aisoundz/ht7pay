@@ -7,22 +7,23 @@
   var WAVE = '<div class="wave" aria-hidden="true">' + Array.apply(null, Array(39)).map(function (_, i) { return '<i style="--d:' + (i * 7 % 13) + ';--h:' + Math.max(12, Math.round(112 * Math.abs(Math.sin(i * .47) * Math.cos(i * .19 + .4)) * (1 - Math.abs(i - 19) / 23) + 14)) + '"></i>'; }).join('') + '</div>';
   var safe = function (u) { return /^https:\/\//.test(u || '') ? u : ''; };
   function post(b) { return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(function (r) { if (r.status === 429) return { kind: 'busy' }; if (!r.ok) throw new Error(r.status); return r.json(); }); }
-  function draw(html) { $('start').hidden = $('about').hidden = true; W.hidden = false; W.innerHTML = '<div class="you"><p>You asked for: ' + esc(S.text) + (S.max && !S.said ? ', up to ' + usd(S.max) : '') + '</p><button type="button" class="link" id="new">Start over</button></div>' + html; $('new').onclick = fresh; scrollTo(0, 0); var h = W.querySelector('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
+  function draw(html) { $('start').hidden = $('about').hidden = true; W.hidden = false; W.innerHTML = '<div class="you"><p>You asked for: ' + esc(S.show) + (S.max && !S.said ? ', up to ' + usd(S.max) : '') + '</p><button type="button" class="link" id="new">Start over</button></div>' + html; $('new').onclick = fresh; scrollTo(0, 0); var h = W.querySelector('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
   var focus = function (x) { if (!T.on) x.focus({ preventScroll: true }); };
   function fresh() { turn++; V.hush(); T.end(); S = null; W.hidden = true; W.innerHTML = ''; $('start').hidden = $('about').hidden = false; $('say').value = ''; $('heard').textContent = ''; scrollTo(0, 0); $('say').focus({ preventScroll: true }); }
   function stuck(h, p, again) { draw('<h1>' + esc(h) + '</h1><p class="lead">' + esc(p) + '</p><div class="amt">' + (again ? '<button type="button" id="again">Try again</button>' : '') + '<button type="button" class="line" id="other">Ask for something else</button></div>'); if (again) $('again').onclick = again; $('other').onclick = fresh; }
   var LOST = function (again) { return function () { stuck('I lost the connection.', 'Nothing was bought. Check your internet and try again.', again); }; }, BUSY = ['That\'s a lot of asks.', 'Give it a little while, then try again.'];
 
   /* 1. You ask */
-  function ask(t) {
+  /* show is what they really said, when the agent had to add the rest of the story to t. */
+  function ask(t, show) {
     t = t.replace(/\s+/g, ' ').trim(); if (!t) { $('heard').textContent = 'Type what you need first.'; $('say').focus(); return; }
-    if (!T.on) V.hush(); var me = ++turn; S = { text: t }; draw('<h1>On it.</h1><p class="lead" role="status">Working out what to look for.</p>' + WAVE);
+    if (!T.on) V.hush(); var me = ++turn; S = { text: t, show: show || t }; draw('<h1>On it.</h1><p class="lead" role="status">Working out what to look for.</p>' + WAVE);
     post({ text: t }).then(function (d) { if (me !== turn) return;
       if (d.kind === 'busy') { T.say([]); T.note(BUSY[0]); return stuck(BUSY[0], BUSY[1]); }
       if (d.kind === 'money') { T.say(['bills']); draw('<h1>That\'s about bills.</h1><p class="lead">Your bills have their own planner. It lines them up with your payday.</p><div class="amt"><a class="btn" style="text-decoration:none" href="money.html">Open the bill planner</a></div>'); return; }
       if (d.kind !== 'shop') { if (d.no) { stuck('I can\'t shop for that.', d.say); T.ask(['cant'], ask); return; } return more(d.say, d.solo); }
       S.title = d.title; S.things = d.things; S.also = d.also; S.max = d.max; S.said = !!d.max; if (d.max) look(); else limit();
-    }).catch(function () { if (me === turn) { LOST(function () { ask(t); })(); T.ask(['lost'], ask); } });
+    }).catch(function () { if (me === turn) { LOST(function () { ask(t, show); })(); T.ask(['lost'], ask); } });
   }
   function more(q, solo) { draw('<h1>' + esc(q) + '</h1><form class="amt" id="f"><input name="v" autocomplete="off" maxlength="300" aria-label="' + esc(q) + '"><button>Next</button></form>'); $('f').onsubmit = function (e) { e.preventDefault(); var v = this.v.value.trim(); if (v) ask(solo ? v : S.text + '. ' + v); else this.v.focus(); }; focus($('f').v); T.ask(['tell'], function (v) { ask(solo ? v : S.text + '. ' + v); }); }
   /* The limit always comes from the person. The agent never guesses one. */
@@ -63,10 +64,10 @@
   var one = function () { return S.picks.length === 1; }, price = function () { var k = T.about(sum()); return k ? [k] : []; };
   function tell() { if (!T.on) return; var k = S.picks[0].options.length; T.warm(price()); T.ask((one() ? [k > 2 ? 'three' : k > 1 ? 'two' : 'one'] : ['plan']).concat(price(), one() ? 'want' : 'wantall'), chat); }
   function chat(t) {
-    var a = T.read(t, !one()); if (a) return act(a); var me = turn; T.note('Thinking.');
-    post({ text: t, on: { asked: S.text, max: S.max, many: !one(), shown: (one() ? S.picks[0].options : S.picks.map(function (q) { return q.options[q.at] || { product: 'nothing found' }; })).map(function (o, i) { return (one() ? '' : S.picks[i].name + (S.picks[i].on ? ': ' : ' (removed): ')) + o.product + (o.store ? ', ' + o.store + ', ' + cash(o.total) : ''); }) } }).then(function (d) { if (me === turn) act(d.kind === 'turn' ? d : { do: 'unsure' }); }).catch(function () { if (me === turn) T.ask(['lost'], chat); });
+    var a = T.read(t, !one()); if (a) return act(a, t); var me = turn; T.note('Thinking.');
+    post({ text: t, on: { asked: S.text, max: S.max, many: !one(), shown: (one() ? S.picks[0].options : S.picks.map(function (q) { return q.options[q.at] || { product: 'nothing found' }; })).map(function (o, i) { return (one() ? '' : S.picks[i].name + (S.picks[i].on ? ': ' : ' (removed): ')) + o.product + (o.store ? ', ' + o.store + ', ' + cash(o.total) : ''); }) } }).then(function (d) { if (me === turn) act(d.kind === 'turn' ? d : { do: 'unsure' }, t); }).catch(function () { if (me === turn) T.ask(['lost'], chat); });
   }
-  function act(a) {
+  function act(a, said) {
     var p = S.picks[0], q = one() ? null : S.picks[a.item - 1], redo = function (l) { shelf(true); var c = W.querySelectorAll('.card')[one() ? p.at : a.item - 1]; if (c) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); T.ask(l, chat); }, go = function (i) { if (!p.options[i]) return T.ask(['only', 'want'], chat); p.at = i; redo([['first', 'second', 'third'][i]].concat(price(), 'want')); };
     if (a.do === 'yes') { if (sum() > S.max) return T.ask(['over'], chat); T.ask(['tap'], chat); var b = $('yes'); b.classList.add('now'); return; }
     if (a.do === 'pick' && one()) return go(a.item - 1); if (a.do === 'next' && one()) return p.options.length > 1 ? go((p.at + 1) % p.options.length) : T.ask(['only', 'want'], chat);
@@ -74,7 +75,7 @@
     if (q && a.do === 'swap') { if (q.options.length < 2) return T.ask(['only', 'else'], chat); q.on = true; q.at = (q.at + 1) % q.options.length; return redo(['swap'].concat(price(), sum() > S.max ? 'over' : 'else')); }
     if (q && a.do === 'remove') { q.on = false; return chosen().length ? redo(['out'].concat(price(), 'else')) : redo(['out', 'next']); } if (q && a.do === 'add' && q.options.length) { q.on = true; return redo(['back'].concat(price(), 'else')); }
     if (a.do === 'limit' && a.max) { S.max = a.max; S.said = false; return look('again'); }
-    if (a.do === 'search' && a.request) { var keep = S.max; return ask(a.request + (V.split(a.request).max ? '' : ', $' + keep / 100 + ' max')); }
+    if (a.do === 'search' && a.request) { var keep = S.max; return ask(a.request + (V.split(a.request).max ? '' : ', $' + keep / 100 + ' max'), said); }
     if (a.do === 'why') return T.ask(['why', 'want'], chat); if (a.do === 'answer' && a.reply) { T.ask(['answer'], chat); T.note(a.reply); return; } if (a.do === 'stop') { T.say(['bye']); return; }
     T.ask(['huh'], chat);
   }
