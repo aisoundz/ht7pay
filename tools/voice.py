@@ -3,7 +3,7 @@ import sys, json, os, subprocess, tempfile
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, soundfile as sf
 from kokoro_onnx import Kokoro
-root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); d = sys.argv[1]; v = sys.argv[2] if len(sys.argv) > 2 else 'am_michael'
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); d = sys.argv[1]; v = sys.argv[2] if len(sys.argv) > 2 else 'af_heart'
 lines = json.loads(subprocess.check_output(['node', '-p', 'JSON.stringify(require("./lines.js").lines)'], cwd=root)); k = Kokoro(d + '/kokoro-v1.0.onnx', d + '/voices-v1.0.bin'); out = os.path.join(root, 'voice'); tmp = tempfile.mkdtemp()
 for f in os.listdir(out): os.remove(os.path.join(out, f))
 def save(i, a, sr):

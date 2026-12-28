@@ -2,7 +2,7 @@
    The sound is our own recordings. The listening is the browser's, so HT7 Pay only gets the words. A voice still can't pay: yes is a tap. */
 (function () {
   var $ = function (i) { return document.getElementById(i); }, V = window.HT7VOICE, X = window.HT7LINES, D = $('dock'), B = $('mic'), N = $('line'), A = new Audio(), got = {}, me = 0, busy = false, then = null, late = 0;
-  A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=1'; };
+  A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=2'; };
   /* Common lines are fetched as soon as someone talks, so there is no gap. */
   function warm(a) { a.forEach(function (k) { if (got[k] || !X.lines[k]) return; fetch(url(k)).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { if (b) got[k] = URL.createObjectURL(b); }).catch(function () {}); }); }
   /* On an iPhone this sends the sound to the loud speaker, even with the ringer off. */
