@@ -17,6 +17,9 @@
     },
     "api/wallet.js": {
       "maxDuration": 30
+    },
+    "api/try.js": {
+      "maxDuration": 15
     }
   },
   "rewrites": [
@@ -107,6 +110,10 @@
     {
       "source": "/wallet/:op(connect|callback|disconnect|mac)",
       "destination": "/api/wallet?op=:op"
+    },
+    {
+      "source": "/try",
+      "destination": "/api/try"
     }
   ]
 }

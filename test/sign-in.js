@@ -25,7 +25,7 @@ srv.listen(8099,async()=>{const B='http://localhost:8099',J=(p,b,h={})=>fetch(B+
   ok('refresh not access',(await J('/mcp',{},{authorization:'Bearer '+tok.refresh_token})).status===401);
   for(const cards of [true,false]){let h={authorization:'Bearer '+rf.access_token};const M=async(method,params)=>{const x=await J('/mcp',{jsonrpc:'2.0',id:1,method,params},h);const s=x.headers.get('mcp-session-id');if(s)h['mcp-session-id']=s;return(await x.json()).result};
    await M('initialize',{protocolVersion:'2025-11-25',capabilities:cards?{extensions:{'io.modelcontextprotocol/ui':{}}}:{},clientInfo:{name:'app'}});
-   ok('tools',(await M('tools/list',{})).tools.length===(cards?7:8));const T=(name,a)=>M('tools/call',{name,arguments:a});
+   ok('tools',(await M('tools/list',{})).tools.length===(cards?8:9));const T=(name,a)=>M('tools/call',{name,arguments:a});
    const lim=(await T('set_limit',{item:'2 hard drives',limit_usd:120})).content[0].text.split('limit_code: ')[1];
    ok('over',(await T('show_purchase',{limit_code:lim,store:'S',total_usd:150,pay_method:'card',price_is_real:false,tax:'included',shipping:'free'})).structuredContent.state==='blocked');
    const s=await T('show_purchase',{limit_code:lim,store:'S',total_usd:112,pay_method:'card',price_is_real:false,tax:'included',shipping:'free'});
