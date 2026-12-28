@@ -12,5 +12,9 @@
   };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { began = Date.now(); look(); } else clearTimeout(timer); });
   document.addEventListener('submit', function (e) { if (e.target.target !== '_blank') clearTimeout(timer); });
+  var ask = document.querySelector('.askrow'); if (ask && window.HT7VOICE) HT7VOICE.talk($('talk'), $('heard'), function (t) {
+    var v = HT7VOICE.split(t), f = ask.closest('form'); if (v.item) f.item.value = v.item; if (v.max) f.max.value = '$' + v.max;
+    $('heard').textContent = v.item && v.max ? 'Check it, then open your agent.' : v.item ? 'What\'s the most you\'ll pay?' : 'I heard: ' + t; (!v.item ? f.item : !v.max ? f.max : f.querySelector('button:not([type=button])')).focus();
+  });
   next();
 })();

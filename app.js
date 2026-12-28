@@ -59,6 +59,7 @@ function build() {
   if (s.weekly) notes.unshift(`I set aside ${usd(s.weekly)} a week for everyday spending.`); show(a, b, rows, notes.join(' '));
 }
 $('type').onsubmit = (e) => { e.preventDefault(); const t = $('say').value.trim(); if (!t) { $('say').focus(); return; } $('say').blur(); make(t); };
+HT7VOICE.talk($('talk'), $('heard'), (t) => { $('say').value = t; $('type').requestSubmit(); });
 async function make(typed) {
   const p = SAY.practice(typed), t = p.text; looked = p.looked;
   const b = $('go'), q = $('ask').querySelector('button'); let r = null; said = t; price = {}; budget = 0;
