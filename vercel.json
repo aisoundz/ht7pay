@@ -21,6 +21,42 @@
   },
   "rewrites": [
     {
+      "source": "/regular",
+      "destination": "/api/controls?m=real"
+    },
+    {
+      "source": "/regular/mcp",
+      "destination": "/api/mcp?m=real"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/regular/mcp",
+      "destination": "/api/oauth?op=resource&m=real"
+    },
+    {
+      "source": "/.well-known/oauth-authorization-server/regular",
+      "destination": "/api/oauth?op=server&m=real"
+    },
+    {
+      "source": "/.well-known/openid-configuration/regular",
+      "destination": "/api/oauth?op=server&m=real"
+    },
+    {
+      "source": "/regular/.well-known/openid-configuration",
+      "destination": "/api/oauth?op=server&m=real"
+    },
+    {
+      "source": "/regular/oauth/register",
+      "destination": "/api/oauth?op=register&m=real"
+    },
+    {
+      "source": "/regular/oauth/authorize",
+      "destination": "/api/oauth?op=authorize&m=real"
+    },
+    {
+      "source": "/regular/oauth/token",
+      "destination": "/api/oauth?op=token&m=real"
+    },
+    {
       "source": "/connect/:key",
       "destination": "/api/mcp?key=:key"
     },

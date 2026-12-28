@@ -13,7 +13,8 @@ module.exports = async (req, res) => {
     try {
       if (b.do === 'state') {
         const to = one(b.state); if (!/^HT7-[0-9A-F]{8}$/.test(id) || !['asked', 'card', 'failed', 'stopped'].includes(to)) return json(400, {});
-        const a = one(b.approve), o = await REAL.move(who, id, to, { ...(/^https:\/\/app\.link\.com\/[\w/-]{1,200}$/.test(a) ? { approve: a } : {}), ...(/^lsrq_\w{1,60}$/.test(one(b.ref)) ? { ref: b.ref } : {}), ...(one(b.why) ? { why: one(b.why).replace(/\d{9,}/g, '…').slice(0, 200) } : {}) });
+        const a = one(b.approve), o = await REAL.move(who, id, to, { ...(/^https:\/\/app\.link\.com\/[\w/-]{1,200}$/.test(a) ? { approve: a } : {}), ...(/^lsrq_\w{1,60}$/.test(one(b.ref)) ? { ref: b.ref } : {}), ...(one(b.why) ? { why: one(b.why).replace(/\d{9,}/g, '…').slice(0, 200) } : {}), ...(to === 'card' ? { yes: Date.now() } : {}) });
+        if (o && to === 'card') await LEDGER.note({ ...who, real: true }, { kind: 'yes', id: o.id, item: o.item, store: o.store, total: o.total, limit: o.limit, by: 'you, in Link' }).catch(() => {});
         return json(o ? 200 : 409, { state: o && o.state });
       }
       await REAL.beat(who); const [st, o] = await Promise.all([LEDGER.state(who), id ? REAL.get(who, id) : REAL.active(who)]);
@@ -29,7 +30,7 @@ module.exports = async (req, res) => {
       await LEDGER.note(who, { kind: 'wallet connected', by: 'you' }); return html(200, 'Your Link wallet is connected.', 'This is test mode. HT7 Pay can ask Link for an approval, but nothing gets charged.');
     }
     if (req.method !== 'POST' || req.headers.origin !== SITE) return html(403, 'That didn\'t come from your dashboard.', 'Open your dashboard and try again.');
-    const s = open(key('session'), get(req, 'ht7'), 'session'), who = s && !s.expired && byHash(s.who); if (!who) return go('/dashboard');
+    const s = open(key('session'), get(req, 'ht7'), 'session'), who = s && !s.expired && !s.m && byHash(s.who); if (!who) return go('/dashboard');
     if (op === 'connect') { const b = randomBytes(24).toString('base64url'); res.setHeader('Set-Cookie', `ht7w=${b}; Path=/wallet; Max-Age=600; HttpOnly; Secure; SameSite=Lax`); return go(await LINK.begin(who, b)); }
     if (op === 'disconnect') { await LINK.disconnect(who); await LEDGER.note(who, { kind: 'wallet disconnected', by: 'you' }); return go('/dashboard'); }
     return html(404, 'Nothing here.', 'Open your dashboard instead.');
