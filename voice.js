@@ -25,11 +25,11 @@
   }
   function hush() { turn++; if (TTS) TTS.cancel(); if (r) { var x = r; r = null; x.quit(); } }
   /* Listens once. The button shows it, and stops it. */
-  function hear(btn, note, heard) {
-    if (r) { var old = r; r = null; old.quit(); } var x = new SR(), got = '', idle = btn.getAttribute('data-idle') || btn.textContent, over = false; r = x; btn.setAttribute('data-idle', idle);
-    var done = function (msg) { if (over) return; over = true; if (r === x) r = null; btn.textContent = idle; btn.setAttribute('aria-pressed', 'false'); note.textContent = msg || ''; };
-    x.quit = function () { done(''); got = ''; try { x.abort(); } catch (e) {} }; x.lang = 'en-US'; x.interimResults = true; x.continuous = false; btn.textContent = 'Listening. Tap to stop'; btn.setAttribute('aria-pressed', 'true');
-    x.onresult = function (e) { got = [].map.call(e.results, function (y) { return y[0].transcript; }).join(' ').trim(); if (!over) note.textContent = got; };
+  function hear(btn, note, heard, ended) {
+    if (r) { var old = r; r = null; old.quit(); } var x = new SR(), got = '', rest = 0, idle = btn.getAttribute('data-idle') || btn.textContent, over = false; r = x; btn.setAttribute('data-idle', idle);
+    var done = function (msg) { if (over) return; over = true; if (r === x) r = null; btn.textContent = idle; btn.setAttribute('aria-pressed', 'false'); if (msg || !ended) note.textContent = msg || ''; clearTimeout(rest); if (ended) ended(); };
+    x.quit = function () { done(''); got = ''; try { x.abort(); } catch (e) {} }; x.lang = 'en-US'; x.interimResults = true; x.continuous = false; btn.textContent = btn.getAttribute('data-live') || 'Listening. Tap to stop'; btn.setAttribute('aria-pressed', 'true');
+    x.onresult = function (e) { got = [].map.call(e.results, function (y) { return y[0].transcript; }).join(' ').trim(); if (over) return; note.textContent = got; clearTimeout(rest); rest = setTimeout(function () { try { x.stop(); } catch (e) {} setTimeout(function () { if (!over) x.onend(); }, 700); }, 1700); /* some phones never say you've finished */ };
     x.onerror = function (e) { if (e.error === 'no-speech' || e.error === 'aborted') return; got = ''; done(/not-allowed|service/.test(e.error) ? (V.heard ? 'Tap Talk to answer.' : 'Your browser blocked the microphone. Allow it for this site, or type instead.') : 'I couldn\'t hear that. Try again, or type it.'); };
     x.onend = function () { if (over) return; done(got ? '' : 'I didn\'t hear anything. Tap to try again.'); if (got) { V.heard = true; heard(got); } };
     try { x.start(); } catch (e) { done('Tap Talk to answer.'); }
@@ -45,5 +45,5 @@
     var go = function () { hear(b, p, heard); }; b.onclick = function () { if (r) { r.stop(); return; } hush(); V.on = true; go(); };
     box.addEventListener('keydown', function (e) { if (e.target.tagName === 'INPUT') { V.on = false; hush(); } }); say(text, function () { if (V.on && box.isConnected) go(); });
   }
-  var V = { on: false, quiet: true, /* the browser's own voice sounds like a robot, so questions stay on the screen */ split: split, money: money, talk: talk, ask: ask, say: function (t, f) { if (V.on) say(t, f); }, hush: hush }; if (typeof module === 'object' && module.exports) module.exports = V; else root.HT7VOICE = V;
+  var V = { on: false, quiet: true, /* the browser's own voice sounds like a robot, so questions stay on the screen */ split: split, money: money, talk: talk, ask: ask, say: function (t, f) { if (V.on) say(t, f); }, hush: hush, hear: hear, stop: function () { if (r) r.stop(); }, can: !!SR }; if (typeof module === 'object' && module.exports) module.exports = V; else root.HT7VOICE = V;
 })(typeof window === 'object' ? window : this);
