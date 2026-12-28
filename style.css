@@ -37,3 +37,4 @@ footer{border-top:1px solid var(--line);padding:28px 0 48px}footer .wrap{display
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
 
 .talkrow{display:flex;flex-wrap:wrap;gap:10px}.talkrow>*{flex:1 1 200px}.talkrow [hidden]{display:none}button.talk{background:#000;color:#fff;border:2px solid #E2E3E3}button.talk[aria-pressed=true]{background:#fff;color:#000}#heard:empty{display:none}
+#ask form .talk{width:100%;flex-basis:100%;background:#fff;color:#000;border-color:#000}#ask form .talk[aria-pressed=true]{background:#D30C19;color:#fff;border-color:#D30C19}
