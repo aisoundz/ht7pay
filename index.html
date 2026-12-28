@@ -6,22 +6,23 @@
 <link rel="canonical" href="https://ht7pay.com/">
 <meta property="og:title" content="HT7 Pay - Agentic payments made easy"><meta property="og:description" content="Tell your agent what you need. It finds real products, shows you the full price, and only checks out when you say yes. Practice only, no real money."><meta property="og:url" content="https://ht7pay.com/"><meta property="og:type" content="website"><meta property="og:image" content="https://ht7pay.com/og.png?v=8"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#000000"><link rel="icon" href="favicon.svg?v=6" type="image/svg+xml">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://cdn.shopify.com https://pisces.bbystatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ht7pay.vercel.app; form-action 'none'; base-uri 'none'">
-<link rel="stylesheet" href="home.css?v=1"></head><body>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: https://cdn.shopify.com https://pisces.bbystatic.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://ht7pay.vercel.app; media-src 'self' blob:; form-action 'none'; base-uri 'none'">
+<link rel="stylesheet" href="home.css?v=2"></head><body>
 <header><a href="./" id="home"><img src="logo.svg" alt="HT7 Pay home" width="103" height="44"></a><span class="pill">Practice</span><nav><a href="#about" id="more">About</a><a href="https://ht7pay.vercel.app/dashboard">Sign in</a></nav></header>
 <main>
 <section id="start"><h1>Tell your agent what&nbsp;you&nbsp;need.</h1><p class="lead">It finds real products, adds up the full price, and checks out when you say yes.</p>
-<form id="ask"><input id="say" maxlength="1000" autocomplete="off" enterkeyhint="search" aria-label="What do you need?" placeholder="Example: a bluetooth speaker, $50"><button id="go">Find it</button><button type="button" id="talk" class="line" aria-pressed="false" hidden>Talk</button></form><p class="small" id="heard" role="status"></p>
+<form id="ask"><input id="say" maxlength="1000" autocomplete="off" enterkeyhint="search" aria-label="What do you need?" placeholder="Example: a bluetooth speaker, $50"><button id="go">Find it</button><button type="button" id="talk" class="line" hidden>Talk</button></form><p class="small" id="heard" role="status"></p>
 <div class="try"><span>Try</span><button type="button">A bluetooth speaker, $50</button><button type="button">Plan a concert party, $300</button><button type="button">Set up a home office, $250</button></div></section>
 <section id="work" hidden></section>
 <section id="about"><h2>Your limit. Your yes.</h2><p class="lead">HT7 Pay lets an agent shop for you without handing it your wallet.</p>
 <ol><li><b>You ask</b><span>Say what you need and the most you'll pay. The agent can't raise it.</span></li><li><b>It suggests</b><span>Real products from real stores, ranked by the full price with shipping and estimated tax. Stores can't pay to move up.</span></li><li><b>You say yes</b><span>One tap. No yes, no payment.</span></li><li><b>It checks out</b><span>You get a receipt with what you asked for, what it cost and your yes.</span></li></ol>
 <dl><div><dt>Is this real money?</dt><dd>No. The products and prices are real, but this page only practices the checkout. Real purchases aren't open to the public yet.</dd></div>
 <div><dt>Can I use it in Claude or Grok?</dt><dd>Yes, by invitation. It's the same search, the same ranking and the same one yes.</dd></div>
-<div><dt>What happens to what I type?</dt><dd>It goes to our AI provider, Anthropic, to work out what to look for, and the product words go to store search. This page doesn't save it.</dd></div>
+<div><dt>What happens to what I type?</dt><dd>It goes to our AI provider, Anthropic, to work out what to look for, and the product words go to store search. This page doesn't save it. If you talk, your browser or phone turns your voice into words. We never get the sound.</dd></div>
 <div><dt>Need help with bills?</dt><dd><a href="money.html">Plan my bills till payday</a></dd></div>
 <div><dt>Questions</dt><dd><a href="mailto:HT7Pay@gmail.com">HT7Pay@gmail.com</a></dd></div></dl></section>
 </main>
 <footer><p>Practice only. No real money. Your agent runs on Claude AI and can make mistakes.</p><p>© 2026 Higher Than 7 Productions, LLC. <a href="https://anisbuilds.com/#what-happens-when-ai-pays">How agents pay</a></p></footer>
-<script src="voice.js?v=3"></script><script src="home.js?v=1"></script>
+<div id="dock" hidden><p id="line" role="status"></p><button type="button" id="mic">Talk</button><button type="button" id="hang" class="link">End</button></div>
+<script src="voice.js?v=4"></script><script src="lines.js?v=1"></script><script src="talk.js?v=2"></script><script src="home.js?v=2"></script>
 </body></html>
