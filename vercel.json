@@ -20,6 +20,9 @@
     },
     "api/try.js": {
       "maxDuration": 15
+    },
+    "api/ask.js": {
+      "maxDuration": 30
     }
   },
   "rewrites": [

@@ -1,6 +1,6 @@
 /* The person's dashboard: answer what's waiting, see receipts, connect a wallet, set the daily limit, turn everything off or on.
    Agents can't open it. The only thing an agent can do here is turn HT7 Pay off, through its own tool. */
-const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), REAL = require('../lib/real.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find, fits } = require('../lib/find.js'), SHOPUI = require('../lib/shopui.js');
+const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), REAL = require('../lib/real.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find } = require('../lib/find.js'), { right } = require('./ask.js'), SHOPUI = require('../lib/shopui.js');
 /* Practice is at /dashboard and Regular (real money) is at /regular. Two sign-ins, two cookies, two sets of records. Being in one never lets you into the other. */
 const HOURS = 12, one = (v) => (typeof v === 'string' ? v : '');
 const dollars = (v) => (one(v).trim() ? Math.round(Number(one(v).replace(/[$,\s]/g, '')) * 100) : NaN);
@@ -37,7 +37,7 @@ module.exports = async (req, res) => {
         const item = one(body.item).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100), limit = Math.round(Number(body.max) * 100), zip = /^\d{5}$/.test(one(body.zip)) ? body.zip : '';
         if (!item || !(limit > 0 && limit <= LEDGER.MAX_LIMIT)) return json({ state: 'error', title: 'I missed something.', why: 'Tell me what to buy and the most you\'ll pay, like $60.' });
         if ((await LEDGER.state(who)).stopped) return json({ state: 'error', title: 'HT7 Pay is off.', why: 'Turn it back on from your dashboard, then try again.' });
-        await LEDGER.note(who, { kind: 'looked', item, limit }); const r = await find({ q: item, max: limit, zip }), found = fits(item, r.found);
+        await LEDGER.note(who, { kind: 'looked', item, limit }); const r = await find({ q: item, max: limit, zip }), found = await right(item, r.found);
         if (r.down.length === r.asked.length) return json({ state: 'error', title: 'The stores didn\'t answer.', why: 'Try again in a minute.' });
         if (!found.length) return json({ state: 'none', item, limit, left: [] });
         return json(await shop(who, item, limit, found));
