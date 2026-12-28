@@ -12,9 +12,14 @@
   };
   document.addEventListener('visibilitychange', function () { if (!document.hidden) { began = Date.now(); look(); } else clearTimeout(timer); });
   document.addEventListener('submit', function (e) { if (e.target.target !== '_blank') clearTimeout(timer); });
-  var ask = document.querySelector('.askrow'); if (ask && window.HT7VOICE) HT7VOICE.talk($('talk'), $('heard'), function (t) {
-    var v = HT7VOICE.split(t), f = ask.closest('form'); if (v.item) f.item.value = v.item; if (v.max) f.max.value = '$' + v.max;
-    $('heard').textContent = v.item && v.max ? 'Check it, then open your agent.' : v.item ? 'What\'s the most you\'ll pay?' : 'I heard: ' + t; (!v.item ? f.item : !v.max ? f.max : f.querySelector('button:not([type=button])')).focus();
-  });
+  var row = document.querySelector('.askrow'), V = window.HT7VOICE; if (row && V) {
+    var f = row.closest('form'), ready = function () { $('heard').textContent = 'Check it, then open your agent.'; V.say('Got it. ' + f.item.value + ', up to ' + f.max.value + '. Check it, then tap open my agent.'); };
+    var fix = function () { [].forEach.call(f.querySelectorAll('.more'), function (x) { x.remove(); }); };
+    var more = function (text, use, again) { fix(); var d = document.createElement('div'); d.className = 'more'; f.appendChild(d); $('heard').textContent = text; V.ask(text, d, function (t) { fix(); if (use(t)) need(); else if (!again) more('I didn\'t catch that. ' + text, use, true); }); };
+    var need = function () { if (!f.item.value) more('What do you want to buy?', function (t) { return (f.item.value = V.split(t).item); }); else if (!f.max.value) more('What\'s the most you\'ll pay?', function (t) { var n = V.money(t); if (n) f.max.value = '$' + n; return n; }); else ready(); };
+    V.talk($('talk'), $('heard'), function (t) { var v = V.split(t); f.item.value = v.item; f.max.value = v.max ? '$' + v.max : ''; need(); });
+    f.addEventListener('keydown', function (e) { if (e.target.tagName === 'INPUT') { V.on = false; V.hush(); } }); f.addEventListener('submit', function () { V.hush(); });
+    [[f.item, 'Type what you want to buy first.'], [f.max, 'Type the most you\'ll pay, like $25.']].forEach(function (x) { x[0].addEventListener('invalid', function () { x[0].setCustomValidity(x[0].value ? '' : x[1]); }); x[0].addEventListener('input', function () { x[0].setCustomValidity(''); }); });
+  }
   next();
 })();

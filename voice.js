@@ -1,4 +1,5 @@
 /* Talk instead of typing. Uses the browser's own speech tool, so HT7 Pay never gets or keeps the sound, only the words.
+   If they talk, it asks its questions out loud and listens for the answers.
    A voice can ask. It can't say yes: a TV, a video or someone else in the room could say it too. Yes stays a tap. */
 (function (root) {
   var ONES = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
@@ -14,17 +15,35 @@
     item = item.replace(/^[\s,]*(?:(?:hey|ok|okay|please|can you|could you|i|we|need|want|would like|i'd like|to|find|get|buy|order|me|us|use ht7 pay|and)\b[\s,.]*)+/i, '').replace(/\s+([,.!?])/g, '$1').replace(/^[\s,.!?]+|[\s,.!?]+$/g, '').replace(/\s+/g, ' ');
     return { item: item.slice(0, 120), max: max > 0 ? max : null };
   }
-  /* Puts a Talk button to work. Stays hidden where the browser can't listen. */
-  function talk(btn, note, heard) {
-    var SR = root.SpeechRecognition || root.webkitSpeechRecognition; if (!SR || !btn) return; var r = null, got = '', idle = btn.textContent; btn.hidden = false;
-    var done = function (msg) { r = null; btn.textContent = idle; btn.setAttribute('aria-pressed', 'false'); note.textContent = msg || ''; };
-    btn.onclick = function () {
-      if (r) { r.stop(); return; } got = ''; r = new SR(); r.lang = 'en-US'; r.interimResults = true; r.continuous = false; btn.textContent = 'Listening. Tap to stop'; btn.setAttribute('aria-pressed', 'true'); note.textContent = 'Say what you want and the most you\'ll pay.';
-      r.onresult = function (e) { got = [].map.call(e.results, function (x) { return x[0].transcript; }).join(' ').trim(); note.textContent = got; };
-      r.onerror = function (e) { if (e.error === 'no-speech' || e.error === 'aborted') return; var bad = /not-allowed|service/.test(e.error); done(bad ? 'Your browser blocked the microphone. Allow it for this site, or type instead.' : 'I couldn\'t hear that. Try again, or type it.'); got = ''; };
-      r.onend = function () { if (!r) return; done(got ? '' : 'I didn\'t hear anything. Try again.'); if (got) heard(got); };
-      try { r.start(); } catch (e) { done('I couldn\'t start listening. Type it instead.'); }
-    };
+  /* "about four hundred", "$400" or "400 bucks" becomes 400. */
+  function money(t) { var v = split(t).max; if (v) return v; var m = /\d[\d,]*(?:\.\d{1,2})?/.exec(String(t)); if (m) return Number(m[0].replace(/,/g, '')) || null; var n = count(String(t).replace(/[^a-z\s-]/gi, ' ')); return n > 1 ? n : null; }
+  var SR = root.SpeechRecognition || root.webkitSpeechRecognition, TTS = root.speechSynthesis, r = null, turn = 0;
+  /* Says it out loud, then goes on. If the browser can't speak, or never says it's done, it goes on anyway. */
+  function say(text, then) {
+    var me = ++turn, over = false, go = function () { if (over) return; over = true; if (me === turn && then) setTimeout(function () { if (me === turn) then(); }, 250); };
+    if (!TTS || !root.SpeechSynthesisUtterance) return go(); TTS.cancel(); var u = new root.SpeechSynthesisUtterance(text); u.lang = 'en-US'; u.rate = 1.05; u.onend = go; u.onerror = go; V.last = u; TTS.speak(u); setTimeout(go, 2500 + text.length * 95);
   }
-  var V = { split: split, talk: talk }; if (typeof module === 'object' && module.exports) module.exports = V; else root.HT7VOICE = V;
+  function hush() { turn++; if (TTS) TTS.cancel(); if (r) { var x = r; r = null; x.quit(); } }
+  /* Listens once. The button shows it, and stops it. */
+  function hear(btn, note, heard) {
+    if (r) { var old = r; r = null; old.quit(); } var x = new SR(), got = '', idle = btn.getAttribute('data-idle') || btn.textContent, over = false; r = x; btn.setAttribute('data-idle', idle);
+    var done = function (msg) { if (over) return; over = true; if (r === x) r = null; btn.textContent = idle; btn.setAttribute('aria-pressed', 'false'); note.textContent = msg || ''; };
+    x.quit = function () { done(''); got = ''; try { x.abort(); } catch (e) {} }; x.lang = 'en-US'; x.interimResults = true; x.continuous = false; btn.textContent = 'Listening. Tap to stop'; btn.setAttribute('aria-pressed', 'true');
+    x.onresult = function (e) { got = [].map.call(e.results, function (y) { return y[0].transcript; }).join(' ').trim(); if (!over) note.textContent = got; };
+    x.onerror = function (e) { if (e.error === 'no-speech' || e.error === 'aborted') return; got = ''; done(/not-allowed|service/.test(e.error) ? (V.heard ? 'Tap Talk to answer.' : 'Your browser blocked the microphone. Allow it for this site, or type instead.') : 'I couldn\'t hear that. Try again, or type it.'); };
+    x.onend = function () { if (over) return; done(got ? '' : 'I didn\'t hear anything. Tap to try again.'); if (got) { V.heard = true; heard(got); } };
+    try { x.start(); } catch (e) { done('Tap Talk to answer.'); }
+  }
+  /* Puts a Talk button to work. Stays hidden where the browser can't listen. Once someone talks, HT7 Pay talks back until they type. */
+  function talk(btn, note, heard) {
+    if (!SR || !btn) return; btn.hidden = false;
+    btn.onclick = function () { if (r) { r.stop(); return; } hush(); V.on = true; if (TTS && root.SpeechSynthesisUtterance) TTS.speak(new root.SpeechSynthesisUtterance('')); hear(btn, note, heard); if (r) note.textContent = 'Say what you want and the most you\'ll pay.'; };
+  }
+  /* Asks a question out loud and listens for the answer. The box to type in stays there. */
+  function ask(text, box, heard) {
+    if (!V.on || !SR) return; var b = document.createElement('button'), p = document.createElement('p'); b.type = 'button'; b.className = 'talk'; b.textContent = 'Talk'; p.className = 'small'; p.setAttribute('role', 'status'); box.appendChild(b); box.appendChild(p);
+    var go = function () { hear(b, p, heard); }; b.onclick = function () { if (r) { r.stop(); return; } hush(); V.on = true; go(); };
+    box.addEventListener('keydown', function (e) { if (e.target.tagName === 'INPUT') { V.on = false; hush(); } }); say(text, function () { if (V.on && box.isConnected) go(); });
+  }
+  var V = { on: false, split: split, money: money, talk: talk, ask: ask, say: function (t, f) { if (V.on) say(t, f); }, hush: hush }; if (typeof module === 'object' && module.exports) module.exports = V; else root.HT7VOICE = V;
 })(typeof window === 'object' ? window : this);
