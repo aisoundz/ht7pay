@@ -25,10 +25,19 @@ async function claude(system, text, schema, ms) {
 }
 const clean = (a) => { const t = (Array.isArray(a) ? a : []).slice(0, 5).map((x) => ({ name: cap(cut(x && x.name, 50)), search: cut(x && (x.search || x.name), 80), qty: Math.min(20, Math.max(1, Math.round(Number(x && (x.quantity || x.qty))) || 1)), share: Math.max(0, Number(x && (x.share_percent || x.share)) || 0) })).filter((x) => x.name && x.search), s = t.reduce((n, x) => n + x.share, 0); return t.map((x) => ({ ...x, share: s && t.every((y) => y.share) ? x.share * 100 / s : 100 / t.length })); };
 
+/* If the AI is off or busy, these cover the common plans. Anything else that sounds like a plan gets asked for one thing, never a guess. */
+const KITS = [[/concert|music|\bdj\b|dance/i, 'Music party', [['Party speaker', 'portable party speaker bluetooth', 45], ['Stage lights', 'dj party lights', 25], ['Microphone', 'wireless microphone', 20], ['Cups', 'party cups', 10]], ['a venue', 'a permit']], [/party|birthday|shower|bbq|cookout/i, 'Party', [['Speaker', 'bluetooth party speaker', 40], ['Decorations', 'party balloon garland', 20], ['Plates and cups', 'party plates cups set', 20], ['String lights', 'string lights', 20]], ['food', 'a place to have it']], [/office|desk setup|work from home/i, 'Home office', [['Desk', 'computer desk', 45], ['Desk lamp', 'led desk lamp', 15], ['Keyboard and mouse', 'wireless keyboard mouse combo', 20], ['Laptop stand', 'laptop stand', 20]], []], [/camping|camp trip/i, 'Camping trip', [['Tent', 'camping tent', 50], ['Sleeping bag', 'sleeping bag', 30], ['Lantern', 'camping lantern', 20]], ['a campsite']]];
+const PLAN = /\b(plan|planning|throw|host|organi[sz]e|set ?up|get ready for|what do i need)\b/i, BILLS = /\b(rent|bills?|payday|paycheck|mortgage|debt|budget)\b/i;
+function backup(text) {
+  const v = V.split(text), max = v.max ? Math.round(v.max * 100) : null; if (BILLS.test(text) && !PLAN.test(text)) return { kind: 'money' };
+  if (PLAN.test(text)) { const k = KITS.find((x) => x[0].test(text)); return k ? { kind: 'shop', title: k[1], max, things: clean(k[2].map(([name, search, share]) => ({ name, search, share }))), also: k[3] } : { kind: 'say', say: 'What\'s the first thing you want me to find?', solo: true }; }
+  const w = v.item.replace(/^(a|an|the|some)\s+/i, ''); return w ? { kind: 'shop', title: cap(w).slice(0, 40), max, things: clean([{ name: w, search: w }]), also: [] } : { kind: 'say', say: 'What do you want to buy?', solo: true };
+}
+
 /* Step one: what to look for. Without the AI, it still reads "a bluetooth speaker, $50". */
 async function plan(text) {
   let r = null; if (process.env.ANTHROPIC_API_KEY) try { r = await claude(RULES, text, LIST, 12000); } catch (e) { console.error('ask', e.message); }
-  if (!r) { const v = V.split(text); return v.item ? { kind: 'shop', title: cap(v.item).slice(0, 40), max: v.max ? Math.round(v.max * 100) : null, things: clean([{ name: v.item, search: v.item }].map((x) => { const w = v.item.replace(/^(a|an|the|some)\s+/i, ''); return { name: w, search: w }; })), also: [] } : { kind: 'say', say: 'What do you want to buy?' }; }
+  if (!r) return backup(text);
   const type = String(r.type).toLowerCase(), things = clean(r.things); if (type === 'money') return { kind: 'money' }; if (type !== 'shop' || !things.length) return { kind: 'say', say: cut(r.reply, 300) || 'What do you want to buy?', no: type === 'decline' };
   const max = Math.round(Number(r.limit) * 100); return { kind: 'shop', title: cap(cut(r.title, 40)) || things[0].name, max: max > 0 ? Math.min(MAX, max) : null, things, also: (r.not_here || []).slice(0, 3).map((x) => cut(x, 40)).filter(Boolean) };
 }

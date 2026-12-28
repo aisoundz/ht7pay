@@ -19,11 +19,11 @@
     post({ text: t }).then(function (d) { if (me !== turn) return;
       if (d.kind === 'busy') return stuck(BUSY[0], BUSY[1]);
       if (d.kind === 'money') { draw('<h1>That\'s about bills.</h1><p class="lead">Your bills have their own planner. It lines them up with your payday.</p><div class="amt"><a class="btn" style="text-decoration:none" href="money.html">Open the bill planner</a></div>'); return; }
-      if (d.kind !== 'shop') { if (d.no) return stuck('I can\'t shop for that.', d.say); return more(d.say); }
+      if (d.kind !== 'shop') { if (d.no) return stuck('I can\'t shop for that.', d.say); return more(d.say, d.solo); }
       S.title = d.title; S.things = d.things; S.also = d.also; S.max = d.max; S.said = !!d.max; if (d.max) look(); else limit();
     }).catch(function () { if (me === turn) LOST(function () { ask(t); })(); });
   }
-  function more(q) { draw('<h1>' + esc(q) + '</h1><form class="amt" id="f"><input name="v" autocomplete="off" maxlength="300" aria-label="' + esc(q) + '"><button>Next</button></form>'); $('f').onsubmit = function (e) { e.preventDefault(); var v = this.v.value.trim(); if (v) ask(S.text + '. ' + v); else this.v.focus(); }; $('f').v.focus({ preventScroll: true }); }
+  function more(q, solo) { draw('<h1>' + esc(q) + '</h1><form class="amt" id="f"><input name="v" autocomplete="off" maxlength="300" aria-label="' + esc(q) + '"><button>Next</button></form>'); $('f').onsubmit = function (e) { e.preventDefault(); var v = this.v.value.trim(); if (v) ask(solo ? v : S.text + '. ' + v); else this.v.focus(); }; $('f').v.focus({ preventScroll: true }); }
   /* The limit always comes from the person. The agent never guesses one. */
   function limit(note) {
     var many = S.things.length > 1, set = many ? [150, 300, 500] : [25, 50, 100];
