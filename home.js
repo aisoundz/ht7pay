@@ -69,7 +69,7 @@
   }
   function act(a, said) {
     var p = S.picks[0], q = one() ? null : S.picks[a.item - 1], redo = function (l) { shelf(true); var c = W.querySelectorAll('.card')[one() ? p.at : a.item - 1]; if (c) c.scrollIntoView({ block: 'center', behavior: 'smooth' }); T.ask(l, chat); }, go = function (i) { if (!p.options[i]) return T.ask(['only', 'want'], chat); p.at = i; redo([['first', 'second', 'third'][i]].concat(price(), 'want')); };
-    if (a.do === 'yes') { if (sum() > S.max) return T.ask(['over'], chat); T.ask(['tap'], chat); var b = $('yes'); b.classList.add('now'); return; }
+    if (a.do === 'yes') { var w = one() && a.item > 0 ? a.item - 1 : -1, l = ['tap']; if (w >= 0 && !p.options[w]) return T.ask(['only', 'want'], chat); if (w >= 0 && w !== p.at) { p.at = w; l = [['first', 'second', 'third'][w], 'tap']; } if (sum() > S.max) return T.ask(['over'], chat); if (l.length > 1) redo(l); else T.ask(l, chat); $('yes').classList.add('now'); return; }
     if (a.do === 'pick' && one()) return go(a.item - 1); if (a.do === 'next' && one()) return p.options.length > 1 ? go((p.at + 1) % p.options.length) : T.ask(['only', 'want'], chat);
     if (a.do === 'cheaper' && one()) { var o = p.options.reduce(function (m, x) { return x.total < m.total ? x : m; }), i = p.options.indexOf(o); if (o.total < p.options[p.at].total) return go(i); if (o.total < 300) return T.ask(['nocheap'], chat); S.max = Math.floor(o.total * .9); S.said = false; return look('cheap'); }
     if (q && a.do === 'swap') { if (q.options.length < 2) return T.ask(['only', 'else'], chat); q.on = true; q.at = (q.at + 1) % q.options.length; return redo(['swap'].concat(price(), sum() > S.max ? 'over' : 'else')); }
