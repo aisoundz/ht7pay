@@ -36,13 +36,13 @@ module.exports = async (req, res) => {
       else if (act === 'limit') { const n = dollars(body.limit); if (n >= 0 && n <= LEDGER.top(who)) await LEDGER.setLimit(who, n); else tell('That limit didn\'t work, so nothing changed. Use a number like ' + (real ? '$25, up to $100.' : '$250, up to $10,000.')); }
       else if (!real && (act === 'yes' || act === 'no')) {
         const o = (await LEDGER.waiting(who)).find((x) => x.n === one(body.n)); if (!o) tell('That one was already answered, or it ran out. Nothing new was paid.');
-        else { const r = (await decide(who, o, act)).structuredContent; if (r.state === 'error') tell(r.why); }
+        else { const i = act === 'yes' && o.more ? Number(one(body.pick) || 0) : 0, { more, ...top } = o, pick = i ? (more || [])[i - 1] : top, r = pick ? (await decide(who, pick, act)).structuredContent : { state: 'error', why: 'That choice isn\'t there. Nothing was paid.' }; if (r.state === 'error') tell(r.why); }
       } else if (real && (act === 'bought' || act === 'quit')) {
         const o = await REAL.move(who, one(body.id), act === 'bought' ? 'bought' : 'stopped', act === 'bought' ? { order: one(body.order).replace(/[^\w #-]/g, '').trim().slice(0, 40) } : { why: 'You stopped it.' });
         if (o) await LEDGER.note(who, { kind: act === 'bought' ? 'bought' : 'stopped real', id: o.id, item: o.item, store: o.store, total: o.total, by: 'you' }); else tell('That one already changed. Here\'s where it stands now.');
       } else if (act === 'ask') {
         const item = one(body.item).replace(/\s+/g, ' ').trim().slice(0, 120), max = dollars(body.max), to = Object.hasOwn(DASH.ASK, one(body.app)) && DASH.ASK[body.app];
-        if (item && max > 0 && max <= (real ? REAL.MAX : LEDGER.MAX_LIMIT) && to) return go(to + encodeURIComponent(`Use HT7 Pay${real ? ' Regular' : ''}. Buy ${item}, $${max / 100} max. Find a real store and price, ${real ? 'with tax and shipping, ' : ''}and include the product link.`)); tell('Tell your agent what to buy and the most you\'ll pay, like $' + (real ? '10. Real purchases stop at $25 for now.' : '25.'));
+        if (item && max > 0 && max <= (real ? REAL.MAX : LEDGER.MAX_LIMIT) && to) return go(to + encodeURIComponent(`Use HT7 Pay${real ? ' Regular' : ''}. Buy ${item}, $${max / 100} max. ${real ? 'Find a real store and price, with tax and shipping, and include the product link.' : 'Find 3 real choices with the full price, tax and shipping, and include the product links.'}`)); tell('Tell your agent what to buy and the most you\'ll pay, like $' + (real ? '10. Real purchases stop at $25 for now.' : '25.'));
       }
       return go();
     }
