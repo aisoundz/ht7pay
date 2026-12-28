@@ -1,6 +1,6 @@
 /* The person's dashboard: answer what's waiting, see receipts, connect a wallet, set the daily limit, turn everything off or on.
    Agents can't open it. The only thing an agent can do here is turn HT7 Pay off, through its own tool. */
-const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), REAL = require('../lib/real.js'), DASH = require('../lib/dash.js'), { decide } = require('./mcp.js'), { PICS } = require('../lib/find.js');
+const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), REAL = require('../lib/real.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find, fits } = require('../lib/find.js'), SHOPUI = require('../lib/shopui.js');
 /* Practice is at /dashboard and Regular (real money) is at /regular. Two sign-ins, two cookies, two sets of records. Being in one never lets you into the other. */
 const HOURS = 12, one = (v) => (typeof v === 'string' ? v : '');
 const dollars = (v) => (one(v).trim() ? Math.round(Number(one(v).replace(/[$,\s]/g, '')) * 100) : NaN);
@@ -17,7 +17,7 @@ async function gatherReal(who) {
   return { real: true, st, log, waiting: [], apps, wallet: null, mac, orders, last, buys: orders.filter((o) => !DASH.GOING.includes(o.state)).slice(0, 20).map((o) => ({ ...o, genuine: true, by_seller: '', real: o })), going: orders.find((o) => DASH.GOING.includes(o.state)) || null };
 }
 module.exports = async (req, res) => {
-  const real = one((req.query || {}).m) === 'real', PATH = real ? '/regular' : '/dashboard', IN = real ? 'ht7r' : 'ht7', SAY = real ? 'ht7rm' : 'ht7m', M = real ? { m: 'regular' } : {};
+  const real = one((req.query || {}).m) === 'real', store = !real && one((req.query || {}).p) === 'shop', PATH = real ? '/regular' : store ? '/shop' : '/dashboard', IN = real ? 'ht7r' : 'ht7', SAY = real ? 'ht7rm' : 'ht7m', M = real ? { m: 'regular' } : {};
   const put = (c, type, b) => { res.statusCode = c; for (const [n, v] of Object.entries({ 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' ${PICS.join(' ')}; form-action 'self' https://login.link.com ${Object.values(DASH.ASK).map((u) => new URL(u).origin).join(' ')}; frame-ancestors 'none'; base-uri 'none'` })) res.setHeader(n, v); res.end(b); };
   const html = (c, b) => put(c, 'text/html; charset=utf-8', b), cookies = [], set = (n, v, age) => { cookies.push(`${n}=${v}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Strict`); res.setHeader('Set-Cookie', cookies.length > 1 ? cookies : cookies[0]); };
   const go = (u = PATH) => { res.statusCode = 303; res.setHeader('Location', u); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer'); res.end(); }, get = (n) => (new RegExp('(?:^|;\\s*)' + n + '=([^;]+)').exec(req.headers.cookie || '') || [])[1] || '';
@@ -27,7 +27,28 @@ module.exports = async (req, res) => {
   if (post && req.headers.origin !== SITE) return html(403, DASH.plain('That didn\'t come from this page.', 'Open your dashboard again and retry.'));
   if (act === 'in') { const w = byInvite(fromLink(one(body.invite))); if (!door(w, real)) return html(401, DASH.signIn(real, w ? 'closed' : 'bad')); set(IN, seal(key('session'), { t: 'session', ...M, who: w.hash, x: Date.now() + HOURS * 36e5 }), HOURS * 3600); return go(); }
   const s = open(key('session'), get(IN), 'session'), who = s && !s.expired && (s.m === 'regular') === real && door(byHash(s.who), real);
+  const json = (o, c = 200) => put(c, 'application/json', JSON.stringify(o));
+  if (!who && store && post) return json({}, 401);
   if (!who) return poll ? put(401, 'application/json', '{}') : html(200, DASH.signIn(real));
+  if (store) {
+    if (!post) return html(200, SHOPUI);
+    try {
+      if (act === 'find') {
+        const item = one(body.item).replace(/[\u0000-\u001f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100), limit = Math.round(Number(body.max) * 100), zip = /^\d{5}$/.test(one(body.zip)) ? body.zip : '';
+        if (!item || !(limit > 0 && limit <= LEDGER.MAX_LIMIT)) return json({ state: 'error', title: 'I missed something.', why: 'Tell me what to buy and the most you\'ll pay, like $60.' });
+        if ((await LEDGER.state(who)).stopped) return json({ state: 'error', title: 'HT7 Pay is off.', why: 'Turn it back on from your dashboard, then try again.' });
+        await LEDGER.note(who, { kind: 'looked', item, limit }); const r = await find({ q: item, max: limit, zip }), found = fits(item, r.found);
+        if (r.down.length === r.asked.length) return json({ state: 'error', title: 'The stores didn\'t answer.', why: 'Try again in a minute.' });
+        if (!found.length) return json({ state: 'none', item, limit, left: [] });
+        return json(await shop(who, item, limit, found));
+      }
+      if (act === 'yes' || act === 'no') {
+        const o = (await LEDGER.waiting(who)).find((x) => x.n === one(body.n)), n = String(one(body.pick)), i = act === 'no' ? 0 : /^\d$/.test(n) ? Number(n) : -1, { more, ...top } = o || {}, pick = o && (i > 0 ? (more || [])[i - 1] : i === 0 && top);
+        return json(pick ? (await decide(who, pick, act)).structuredContent : { state: 'error', why: 'That one was already answered, or it ran out. Nothing new was paid.' });
+      }
+      return json({ state: 'error' }, 400);
+    } catch (e) { console.error('shop', e.message); return json({ state: 'error', title: 'We can\'t reach your records.', why: 'Try again in a minute. Check your dashboard to see if anything went through.' }, 503); }
+  }
   try {
     if (post) {
       const tell = (m) => set(SAY, seal(key('session'), { t: 'flash', m, x: Date.now() + 6e4 }), 60);
