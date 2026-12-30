@@ -23,7 +23,7 @@
       if (d.kind === 'money') { T.say(['bills']); draw('<h1>That\'s about bills.</h1><p class="lead">Your bills have their own planner. It lines them up with your payday.</p><div class="amt"><a class="btn" style="text-decoration:none" href="money.html">Open the bill planner</a></div>'); return; }
       if (d.kind === 'away') return away(d); if (d.kind === 'tickets') { S.title = d.title; S.tix = d.tickets; S.things = [{ name: d.title + ' tickets' }]; S.max = d.max; S.said = !!d.max; return d.max ? shows() : limit(); }
       if (d.kind !== 'shop') { if (d.no) { stuck('I can\'t shop for that.', d.say); T.ask(['cant'], ask); return; } return more(d.say, d.solo); }
-      S.title = d.title; S.any = !!d.any; S.things = d.things; S.also = d.also; S.max = d.max; S.said = !!d.max; if (d.max) look(); else limit();
+      S.title = d.title; S.any = !!d.any; S.used = !!d.used; S.things = d.things; S.also = d.also; S.max = d.max; S.said = !!d.max; if (d.max) look(); else limit();
     }).catch(function () { if (me === turn) { LOST(function () { ask(t, show); })(); T.ask(['lost'], ask); } });
   }
   /* The agent gets its own question back with the answer, so "Los Angeles" isn't a mystery and it doesn't ask twice. */
@@ -41,7 +41,7 @@
   /* 2. It suggests */
   function look(line) {
     var me = ++turn; T.say([line || 'look']); var wait = true; if (T.on) setTimeout(function () { if (wait && me === turn) T.also(['still']); }, 7000); draw('<h1>Checking real stores.</h1><p class="lead" role="status">Adding shipping and tax, so you see the full price.</p>' + WAVE + '<ul class="look">' + S.things.map(function (t) { return '<li>' + (t.qty > 1 ? t.qty + ' &times; ' : '') + esc(t.name) + '</li>'; }).join('') + '</ul>');
-    post({ things: S.things, max: S.max, any: !!S.any }).then(function (d) { wait = false; if (me !== turn) return; if (d.kind === 'busy') return stuck(BUSY[0], BUSY[1]); if (d.kind !== 'picks') { T.say(['down']); return stuck('The stores didn\'t answer.', 'Nothing was bought. Try again in a minute.', function () { look(); }); }
+    post({ things: S.things, max: S.max, any: !!S.any, used: !!S.used }).then(function (d) { wait = false; if (me !== turn) return; if (d.kind === 'busy') return stuck(BUSY[0], BUSY[1]); if (d.kind !== 'picks') { T.say(['down']); return stuck('The stores didn\'t answer.', 'Nothing was bought. Try again in a minute.', function () { look(); }); }
       if (!d.picks.some(function (p) { return p.options.length; })) return limit('Nothing fit ' + usd(S.max) + ' with shipping and tax. Try a higher amount, or start over.', line === 'cheap' ? 'nocheap' : 'none');
       S.sure = d.sure; S.picks = d.picks.map(function (p) { return { name: p.name, qty: p.qty, options: p.options, at: 0, on: !!p.options.length }; }); shelf(); tell();
     }).catch(function () { if (me === turn) { LOST(function () { look(); })(); T.say(['lost']); } });
