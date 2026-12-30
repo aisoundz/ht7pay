@@ -1,6 +1,6 @@
 /* The person's dashboard: answer what's waiting, see receipts, connect a wallet, set the daily limit, turn everything off or on.
    Agents can't open it. The only thing an agent can do here is turn HT7 Pay off, through its own tool. */
-const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), REAL = require('../lib/real.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find } = require('../lib/find.js'), { right } = require('./ask.js'), SHOPUI = require('../lib/shopui.js');
+const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), LINK = require('../lib/link.js'), REAL = require('../lib/real.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find } = require('../lib/find.js'), { right } = require('./ask.js'), SHOPUI = require('../lib/shopui.js'), EARLY = require('../lib/early.js');
 /* Practice is at /dashboard and Regular (real money) is at /regular. Two sign-ins, two cookies, two sets of records. Being in one never lets you into the other. */
 const HOURS = 12, one = (v) => (typeof v === 'string' ? v : '');
 const dollars = (v) => (one(v).trim() ? Math.round(Number(one(v).replace(/[$,\s]/g, '')) * 100) : NaN);
@@ -54,6 +54,7 @@ module.exports = async (req, res) => {
       const tell = (m) => set(SAY, seal(key('session'), { t: 'flash', m, x: Date.now() + 6e4 }), 60);
       if (act === 'out') { set(IN, '', 0); return go(); }
       if (act === 'stop') await LEDGER.stop(who, 'you'); else if (act === 'start') await LEDGER.start(who);
+      else if (act === 'let in' || act === 'remove') { if (!who.owner || real) tell('Only the owner can do that.'); else if (!(await EARLY.mark(EARLY.clean(one(body.email)), act))) tell('That person isn\'t on the list anymore.'); }
       else if (act === 'limit') { const n = dollars(body.limit); if (n >= 0 && n <= LEDGER.top(who)) await LEDGER.setLimit(who, n); else tell('That limit didn\'t work, so nothing changed. Use a number like ' + (real ? '$25, up to $100.' : '$250, up to $10,000.')); }
       else if (!real && (act === 'yes' || act === 'no')) {
         const o = (await LEDGER.waiting(who)).find((x) => x.n === one(body.n)); if (!o) tell('That one was already answered, or it ran out. Nothing new was paid.');
@@ -68,6 +69,7 @@ module.exports = async (req, res) => {
       return go();
     }
     const d = await (real ? gatherReal : gather)(who); if (poll) return put(200, 'application/json', JSON.stringify(DASH.bits(d)));
+    if (who.owner && !real) d.early = await EARLY.all();
     const f = open(key('session'), get(SAY), 'flash'); if (get(SAY)) set(SAY, '', 0); if (f && !f.expired) d.flash = f.m;
     html(200, DASH.page(d));
   } catch (e) { console.error('dashboard', e.message); poll ? put(503, 'application/json', '{}') : html(503, DASH.plain('We can\'t reach your records.', 'Nothing can be approved while this is happening. Try again in a minute.')); }
