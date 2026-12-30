@@ -7,17 +7,18 @@
      and the box to type in always shows up when nothing is heard. */
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1), AC = window.AudioContext || window.webkitAudioContext, C = null, src = null, bufs = {};
   var Q = window.HT7EARS, OWN = !!(Q && Q.can && (IOS || /[?&]ears/.test(location.search) || !(window.SpeechRecognition || window.webkitSpeechRecognition)));
-  function buffer(k) { return bufs[k] || (bufs[k] = fetch('voice/' + k + '.mp3?v=2').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (y, n) { C.decodeAudioData(b, y, n); }); }).catch(function (e) { delete bufs[k]; throw e; })); }
+  function buffer(k) { return bufs[k] || (bufs[k] = fetch('voice/' + k + (/^ht7-/.test(k) ? '.mp3?v=3' : '.mp3?v=2')).then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (y, n) { C.decodeAudioData(b, y, n); }); }).catch(function (e) { delete bufs[k]; throw e; })); }
   function cut() { if (src) { var s = src; src = null; s.onended = null; try { s.stop(); } catch (e) {} } }
   function wake() { if (!AC) return; try { if (!C) C = new AC(); if (C.state !== 'running') C.resume().catch(function () {}); } catch (e) { C = null; } }
   function prime(go) { var S = window.speechSynthesis, U = window.SpeechSynthesisUtterance, over = false, end = function () { if (!over) { over = true; go(); } }; if (!IOS || !S || !U) return end(); try { S.cancel(); var u = new U('a'); u.volume = 0; u.rate = 2; u.onend = u.onerror = end; T.last = u; S.speak(u); } catch (e) { return end(); } setTimeout(end, 900); }
-  /* The HT7 sound: three notes, then a pulse for as long as the wave is on the screen. It drops under the voice. */
-  var bed = null, off = 0;
+  /* The HT7 sound: a short hit (H, T, 7), then a heartbeat that builds for as long as the wave is on the screen. It drops under the voice.
+     The hit plays once per request. Finding something and saying yes each have their own ending. */
+  var bed = null, off = 0, hit = 0;
   function duck() { if (bed) bed.g.gain.setTargetAtTime(busy ? .3 : 1, C.currentTime, .08); }
   function once(k, g, at) { return buffer(k).then(function (b) { var s = C.createBufferSource(); s.buffer = b; s.connect(g); s.start(at || 0); return s; }); }
   function work(on) {
     if (on) { if (bed || !T.on || !C) return; var b = bed = { g: C.createGain(), s: [] }, t = C.currentTime + .03; b.g.gain.value = busy ? .3 : 1; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
-      once('ht7-sting', b.g, t).then(add).catch(function () {}); buffer('ht7-work').then(function (x) { if (bed !== b) return; var s = C.createBufferSource(); s.buffer = x; s.loop = true; s.loopStart = .06; s.loopEnd = 2.46; s.connect(b.g); s.start(Math.max(C.currentTime, t + 1.55), .06); add(s); }).catch(function () {}); return; }
+      var first = Date.now() - hit > 20000; if (first) { hit = Date.now(); once('ht7-sting', b.g, t).then(add).catch(function () {}); } buffer('ht7-work').then(function (x) { if (bed !== b) return; var s = C.createBufferSource(); s.buffer = x; s.loop = true; s.loopStart = 8.46; s.loopEnd = 10.86; s.connect(b.g); s.start(Math.max(C.currentTime, t + (first ? .85 : 0)), .04); add(s); }).catch(function () {}); return; }
     if (!bed) return; var o = bed; bed = null; off = Date.now(); o.g.gain.cancelScheduledValues(C.currentTime); o.g.gain.setTargetAtTime(0, C.currentTime, .12); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, 700);
   }
   A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=2'; };
@@ -69,12 +70,12 @@
   var T = {
     on: false, can: V.can || OWN, work: work,
     /* Starts from a tap, which is what lets a phone play sound. */
-    start: function (heard) { T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-found', 'hi', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
+    start: function (heard) { T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-found', 'ht7-yes', 'hi', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
       if (!OWN) { T.ask(['hi'], heard); return; }
       /* Microphone first, then the hello, so the sound doesn't change halfway through a word. */
       quiet(); try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {} N.textContent = 'Allow the microphone, and we can talk.'; Q.load().catch(function (e) { log('ears: ' + e.message); }); var id = me, go = function () { if (id === me && T.on) { wake(); T.ask(['hi'], heard); } }; Q.mic(C).then(go, go); },
     /* Says it, then listens for the answer. */
-    ask: function (a, heard) { if (!T.on) return; quiet(); then = heard; var id = me, on = !!bed || Date.now() - off < 400; work(false); if (!on || !C || !/^(one|two|three|plan|events|paid)$/.test(a[0])) return play(a, listen); once('ht7-found', C.destination).catch(function () {}); setTimeout(function () { if (id === me) play(a, listen); }, 420); },
+    ask: function (a, heard) { if (!T.on) return; quiet(); then = heard; var id = me, on = !!bed || Date.now() - off < 400; work(false); if (!on || !C || !/^(one|two|three|plan|events|paid)$/.test(a[0])) return play(a, listen); var yes = a[0] === 'paid'; once(yes ? 'ht7-yes' : 'ht7-found', C.destination).catch(function () {}); setTimeout(function () { if (id === me) play(a, listen); }, yes ? 1000 : 420); },
     /* Says it and doesn't listen. */
     say: function (a) { if (!T.on) return; quiet(); then = null; play(a, function () {}); },
     also: function (a) { if (!T.on || busy) return; play(a, function () {}); },

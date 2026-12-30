@@ -13,7 +13,7 @@ The site at https://ht7pay.com. A free tool that plans a month of bills, finds t
 - `wallet/buy.mjs` runs on the owner's own computer for a small real purchase with Link ($25 at most).
 - Every search only finds new things, unless the person asks for used (`wantsUsed` in `lib/find.js`).
 - `ears.js` and `ears/` are our own listening for iPhones: a small English speech model that runs on the phone. About 43 MB, downloaded once and kept. Add `?ears` to use it in any browser, `?debug` to see each step.
-- `voice/ht7-sting.mp3`, `ht7-work.mp3` and `ht7-found.mp3` are the HT7 sound. It plays while the wave is on the screen, only when talking.
+- `voice/ht7-sting.mp3`, `ht7-work.mp3`, `ht7-found.mp3` and `ht7-yes.mp3` are the HT7 sound: the hit, the heartbeat, found it, and yes. They play only when talking.
 - `icon-180.png`, `icon-192.png`, `icon-512.png` and `site.webmanifest` are the Home Screen icon and name. Phones keep the old icon until the page is added again.
 - `privacy.html` says what is collected. Update it whenever that changes.
 - `lib/away.js` handles tickets, flights, restaurants and rides: it fills in a search at Ticketmaster, Google Flights, Google Maps or Uber. `lib/tickets.js` shows real events instead once `TICKETMASTER_KEY` is in Vercel. HT7 Pay never books or pays for these. Test: `node test/away.js`.
