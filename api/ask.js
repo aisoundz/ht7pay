@@ -13,7 +13,7 @@ const RULES = `You are the shopping agent inside HT7 Pay. Read what a person typ
   title is what this is for in one to four words, like "Concert party" or "Bluetooth speaker". not_here lists up to 3 big things the plan needs that a store cannot ship, like "a venue" or "permits". [] if none.
 - "away": event tickets, a flight, a restaurant or a ride. These are not products, so things is []. Fill away with only what they said:
   what is "tickets", "flight", "restaurant" or "ride". name is the event, artist, team or kind of food. place is the city and state its two-letter code, for tickets and restaurants. from and to are the cities, airports or addresses for flights and rides. date is the first day and end is the last day or the return, as YYYY-MM-DD, worked out from today; "" if they did not say. count is how many people or tickets, 1 if they did not say. limit is the most for everyone together.
-  Use "question" instead when the one thing you need is missing: tickets need an event or a city ("Who or what do you want to see?"), a flight needs both cities, a ride needs where to. Ask only that. A restaurant needs nothing more. Hotels, rental cars and services are "decline": say you can't do that one yet.
+  Use "question" instead when the one thing you need is missing: tickets need an event or a city ("Who or what do you want to see?"), a flight needs both cities, a ride needs only where to. Never ask where a ride should pick them up: it is where they are, so from is "". Ask only that one thing, in one short sentence, and still fill in away with what you know so far. If they already answered a question you asked, use the answer and never ask it again. A restaurant needs nothing more. Hotels, rental cars and services are "decline": say you can't do that one yet.
   A plan like a birthday trip is still "shop". Clothes or gear for a trip or a game are "shop". away.what is "none" for everything else.
 - "money": bills, paydays, debt or budgeting, with nothing to shop for.
 - "question": you cannot tell what to look for. One short question in reply.
@@ -41,6 +41,8 @@ function backup(text) {
 
 /* Tickets, flights, restaurants and rides. With a Ticketmaster key, tickets get real listings. Everything else is a filled-in link. */
 const ASK = { tickets: 'Who or what do you want to see?', flight: 'Where are you flying from, and where to?', ride: 'Where are you going?' };
+/* If it has everything it needs, it goes ahead, even if the AI wanted to ask one more thing. */
+const enough = (a) => { const o = AWAY.clean(a); return !!o && (o.what === 'ride' || (o.what === 'flight' && !!o.from) || (o.what === 'tickets' && !!o.name)); };
 function trip(a, limit) { const max = Math.round(Number(limit) * 100); return a.what === 'tickets' && TIX.on() ? { kind: 'tickets', title: a.name || a.place, tickets: a, max: max > 0 ? Math.min(MAX, max) : null } : AWAY.card(a); }
 async function tickets(a, max) { const link = AWAY.card(a); try { const r = await TIX.find(a, max); return { kind: 'events', max, count: a.count, options: r.options, over: r.over, link }; } catch (e) { console.error('tickets', e.message); return link; } }
 
@@ -48,7 +50,7 @@ async function tickets(a, max) { const link = AWAY.card(a); try { const r = awai
 async function plan(text) {
   let r = null; if (process.env.ANTHROPIC_API_KEY) try { r = await claude(RULES + `\nToday is ${new Date().toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'long' })}, ${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })}.`, text, LIST, 12000); } catch (e) { console.error('ask', e.message); }
   if (!r) return backup(text);
-  const type = String(r.type).toLowerCase(), things = clean(r.things); if (type === 'money') return { kind: 'money' }; if (type === 'away') { const a = AWAY.clean(r.away); return a ? trip(a, r.limit) : { kind: 'say', say: cut(r.reply, 300) || ASK[(r.away || {}).what] || 'Tell me a little more.' }; } if (type !== 'shop' || !things.length) return { kind: 'say', say: cut(r.reply, 300) || 'What do you want to buy?', no: type === 'decline' };
+  const type = String(r.type).toLowerCase(), things = clean(r.things); if (type === 'money') return { kind: 'money' }; if (type === 'away' || (type === 'question' && enough(r.away))) { const a = AWAY.clean(r.away); return a ? trip(a, r.limit) : { kind: 'say', say: cut(r.reply, 300) || ASK[(r.away || {}).what] || 'Tell me a little more.' }; } if (type !== 'shop' || !things.length) return { kind: 'say', say: cut(r.reply, 300) || 'What do you want to buy?', no: type === 'decline' };
   const max = Math.round(Number(r.limit) * 100); return { kind: 'shop', title: cap(cut(r.title, 40)) || things[0].name, max: max > 0 ? Math.min(MAX, max) : null, things, also: (r.not_here || []).slice(0, 3).map((x) => cut(x, 40)).filter(Boolean) };
 }
 

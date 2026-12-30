@@ -26,7 +26,8 @@
       S.title = d.title; S.things = d.things; S.also = d.also; S.max = d.max; S.said = !!d.max; if (d.max) look(); else limit();
     }).catch(function () { if (me === turn) { LOST(function () { ask(t, show); })(); T.ask(['lost'], ask); } });
   }
-  function more(q, solo) { draw('<h1>' + esc(q) + '</h1><form class="amt" id="f"><input name="v" autocomplete="off" maxlength="300" aria-label="' + esc(q) + '"><button>Next</button></form>'); $('f').onsubmit = function (e) { e.preventDefault(); var v = this.v.value.trim(); if (v) ask(solo ? v : S.text + '. ' + v); else this.v.focus(); }; focus($('f').v); T.ask(['tell'], function (v) { ask(solo ? v : S.text + '. ' + v); }); }
+  /* The agent gets its own question back with the answer, so "Los Angeles" isn't a mystery and it doesn't ask twice. */
+  function more(q, solo) { var was = S.text, shown = S.show, reply = function (v) { if (solo) ask(v); else ask(was.replace(/[.\s]+$/, '') + '. You asked: ' + q + ' My answer: ' + v, shown.replace(/[.\s]+$/, '') + '. ' + v); }; draw('<h1>' + esc(q) + '</h1><form class="amt" id="f"><input name="v" autocomplete="off" maxlength="300" aria-label="' + esc(q) + '"><button>Next</button></form>'); $('f').onsubmit = function (e) { e.preventDefault(); var v = this.v.value.trim(); if (v) reply(v); else this.v.focus(); }; focus($('f').v); T.ask(['tell'], reply); }
   /* The limit always comes from the person. The agent never guesses one. */
   function limit(note, line) {
     var many = S.things.length > 1, set = many ? [150, 300, 500] : [25, 50, 100];
