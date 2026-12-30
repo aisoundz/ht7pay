@@ -43,3 +43,5 @@ footer{padding-top:22px;padding-bottom:40px;color:var(--soft);font-size:16px}
 .words{padding-bottom:50px}.words h1{font-size:clamp(46px,7vw,80px);line-height:1;font-weight:600;letter-spacing:-.03em;margin:40px 0 18px}.words h2{font-size:26px;line-height:1.15;font-weight:600;margin:40px 0 10px}.words>p,.words li{max-width:40em;color:var(--soft)}.words .small{margin-top:12px}.words li{border-top:1px solid var(--line);padding:12px 0}.words li b{color:#fff}
 /* When the phone stops hearing, they can type the answer and the talk goes on. */
 #dock.typing{flex-wrap:wrap}#typed{flex-basis:100%;display:flex;gap:10px}#typed[hidden]{display:none}#typed input{flex:1;min-width:0;min-height:52px;font-size:18px}#typed button{flex:none;min-height:52px;padding:8px 20px}.talking.typed{padding-bottom:190px}.talking.typed .money{bottom:calc(143px + env(safe-area-inset-bottom))}
+/* On our own ears the button swells with their voice */
+#dock.listening[style] #mic{animation:none;box-shadow:0 0 0 calc(2px + var(--v,0)*16px) rgba(255,255,255,.28);transition:box-shadow .09s linear}
