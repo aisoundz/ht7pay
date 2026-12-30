@@ -11,6 +11,7 @@ The site at https://ht7pay.com. A free tool that plans a month of bills, finds t
 - `lib/rank.js` ranks what an agent found (Practice only, tool `show_choices`): full total first, then returns, seller, condition and delivery. The agent can't rank and nobody can pay to move up. Test: `node test/choices.js`.
 - `lib/real.js` and `wallet/mac.mjs` are Regular: $25 at most, one approval. HT7 Pay checks what the agent found and asks Link through the owner's Mac, and the person's yes in Link is the only yes. The one-time card shows only on that Mac. HT7 Pay never sees it.
 - `wallet/buy.mjs` runs on the owner's own computer for a small real purchase with Link ($25 at most).
+- `lib/away.js` handles tickets, flights, restaurants and rides: it fills in a search at Ticketmaster, Google Flights, Google Maps or Uber. `lib/tickets.js` shows real events instead once `TICKETMASTER_KEY` is in Vercel. HT7 Pay never books or pays for these. Test: `node test/away.js`.
 - `api/early.js`, `early.js` and `lib/early.js` are the early access list: an email on the home page, and Let in or Remove on the owner's dashboard (`owner: true` in `lib/invites.js`). Letting someone in only marks them. Test: `node test/early.js`.
 - Tests: `node test/practice.js`, `node test/sign-in.js`, and with redis-server: `node test/safety.js`, `node test/dashboard.js`, `node test/regular.js`, `node test/wallet.js`.
 - No tracking, no build step. Pushing to `main` updates the site.
