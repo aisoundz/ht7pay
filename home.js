@@ -1,6 +1,6 @@
 /* The home page: you ask, your agent suggests real things, you say yes, it checks out. Practice only: the checkout is acted out here and nothing is sent to a store. */
 (function () {
-  var $ = function (i) { return document.getElementById(i); }, W = $('work'), V = window.HT7VOICE, T = window.HT7TALK, turn = 0, S = null;
+  var $ = function (i) { return document.getElementById(i); }, W = $('work'), V = window.HT7VOICE, T = window.HT7TALK, turn = 0, S = null, told = false, SAFE = 0;
   var API = (/(^|\.)ht7pay\.com$/.test(location.hostname) ? 'https://ht7pay.vercel.app' : '') + '/api/ask';
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
   var cash = function (c) { return '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }, usd = function (c) { return c % 100 ? cash(c) : '$' + (c / 100).toLocaleString('en-US'); };
@@ -9,7 +9,7 @@
   function post(b) { return fetch(API, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }).then(function (r) { if (r.status === 429) return { kind: 'busy' }; if (!r.ok) throw new Error(r.status); return r.json(); }); }
   function draw(html) { T.work(html.indexOf('class="wave"') > 0); $('start').hidden = $('about').hidden = $('early').hidden = true; W.hidden = false; W.innerHTML = '<div class="you"><p>You asked for: ' + esc(S.show) + (S.max && !S.said ? ', up to ' + usd(S.max) : '') + '</p><button type="button" class="link" id="new">Start over</button></div>' + html; $('new').onclick = fresh; scrollTo(0, 0); var h = W.querySelector('h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }
   var focus = function (x) { if (!T.on) x.focus({ preventScroll: true }); };
-  function fresh() { turn++; V.hush(); T.end(); S = null; W.hidden = true; W.innerHTML = ''; $('start').hidden = $('about').hidden = $('early').hidden = false; $('say').value = ''; $('heard').textContent = ''; scrollTo(0, 0); $('say').focus({ preventScroll: true }); }
+  function fresh() { turn++; told = false; SAFE = 0; V.hush(); T.end(); S = null; W.hidden = true; W.innerHTML = ''; $('start').hidden = $('about').hidden = $('early').hidden = false; $('say').value = ''; $('heard').textContent = ''; scrollTo(0, 0); $('say').focus({ preventScroll: true }); }
   function stuck(h, p, again) { draw('<h1>' + esc(h) + '</h1><p class="lead">' + esc(p) + '</p><div class="amt">' + (again ? '<button type="button" id="again">Try again</button>' : '') + '<button type="button" class="line" id="other">Ask for something else</button></div>'); if (again) $('again').onclick = again; $('other').onclick = fresh; }
   var LOST = function (again) { return function () { stuck('I lost the connection.', 'Nothing was bought. Check your internet and try again.', again); }; }, BUSY = ['That\'s a lot of asks.', 'Give it a little while, then try again.'];
 
@@ -18,20 +18,25 @@
   function ask(t, show) {
     t = t.replace(/\s+/g, ' ').trim(); if (!t) { $('heard').textContent = 'Type what you need first.'; $('say').focus(); return; }
     if (!T.on) V.hush(); var me = ++turn; S = { text: t, show: show || t }; draw('<h1>On it.</h1><p class="lead" role="status">Working out what to look for.</p>' + WAVE);
-    post({ text: t }).then(function (d) { if (me !== turn) return;
+    post({ text: t, told: told }).then(function (d) { if (me !== turn) return;
       if (d.kind === 'busy') { T.say([]); T.note(BUSY[0]); return stuck(BUSY[0], BUSY[1]); }
-      if (d.kind === 'money') { T.say(['bills']); draw('<h1>That\'s about bills.</h1><p class="lead">Your bills have their own planner. It lines them up with your payday.</p><div class="amt"><a class="btn" style="text-decoration:none" href="money.html">Open the bill planner</a></div>'); return; }
+      if (d.kind === 'money') return bills(t);
       if (d.kind === 'away') return away(d); if (d.kind === 'tickets') { S.title = d.title; S.tix = d.tickets; S.things = [{ name: d.title + ' tickets' }]; S.max = d.max; S.said = !!d.max; return d.max ? shows() : limit(); }
-      if (d.kind !== 'shop') { if (d.no) { stuck('I can\'t shop for that.', d.say); T.ask(['cant'], ask); return; } return more(d.say, d.solo); }
+      if (d.kind !== 'shop') { if (d.no) { stuck('I can\'t shop for that.', d.say); T.ask(['cant'], ask); return; } return more(d.say, d.solo, d.line); }
       S.title = d.title; S.any = !!d.any; S.used = !!d.used; S.things = d.things; S.also = d.also; S.max = d.max; S.said = !!d.max; if (d.max) look(); else limit();
     }).catch(function () { if (me === turn) { LOST(function () { ask(t, show); })(); T.ask(['lost'], ask); } });
   }
+  /* Bills are in the same conversation. What's safe to spend after them can become the limit for shopping. */
+  function bills(t) {
+    HT7BILLS.start(t, S.show, { draw: draw, T: T, V: V, esc: esc, wave: WAVE, stuck: stuck, api: API.replace(/ask$/, 'plan'), alive: function (show) { var me = ++turn; S = { text: t, show: show }; return function () { return me === turn; }; },
+      spend: function (c, sure) { SAFE = c; turn++; S = { text: '', show: 'shopping with ' + usd(c) + ' or less' }; var go = function (v) { ask(v); }; draw('<h1>What do you want to get?</h1><p class="lead">You have ' + usd(c) + ' ' + (sure ? 'that\'s safe to spend after bills, food and gas' : 'left after your bills. Food and gas still come out of that') + '.</p><form class="amt wide" id="f"><input name="v" autocomplete="off" maxlength="600" aria-label="What do you want to get?" placeholder="Example: running shoes"><button>Find it</button></form>'); $('f').onsubmit = function (e) { e.preventDefault(); var v = this.v.value.trim(); if (v) go(v); else this.v.focus(); }; focus($('f').v); T.ask(['spend'], go); } });
+  }
   /* The agent gets its own question back with the answer, so "Los Angeles" isn't a mystery and it doesn't ask twice. */
-  function more(q, solo) { var was = S.text, shown = S.show, reply = function (v) { if (solo) ask(v); else ask(was.replace(/[.\s]+$/, '') + '. You asked: ' + q + ' My answer: ' + v, shown.replace(/[.\s]+$/, '') + '. ' + v); }; draw('<h1>' + esc(q) + '</h1><form class="amt" id="f"><input name="v" autocomplete="off" maxlength="300" aria-label="' + esc(q) + '"><button>Next</button></form>'); $('f').onsubmit = function (e) { e.preventDefault(); var v = this.v.value.trim(); if (v) reply(v); else this.v.focus(); }; focus($('f').v); T.ask(['tell'], reply); }
+  function more(q, solo, line) { if (line) told = true; var was = S.text, shown = S.show, reply = function (v) { if (solo) ask(v); else ask(was.replace(/[.\s]+$/, '') + '. You asked: ' + q + ' My answer: ' + v, shown.replace(/[.\s]+$/, '') + '. ' + v); }; draw('<h1>' + esc(q) + '</h1><form class="amt" id="f"><input name="v" autocomplete="off" maxlength="300" aria-label="' + esc(q) + '"><button>Next</button></form>' + (line ? '<button type="button" class="link" id="skip">I\'m not sure, just look</button>' : '')); if (line) $('skip').onclick = function () { reply('I\'m not sure'); }; $('f').onsubmit = function (e) { e.preventDefault(); var v = this.v.value.trim(); if (v) reply(v); else this.v.focus(); }; focus($('f').v); T.ask([line || 'tell'], reply); }
   /* The limit always comes from the person. The agent never guesses one. */
   function limit(note, line) {
-    var many = S.things.length > 1 && !S.any, set = many ? [150, 300, 500] : [25, 50, 100];
-    draw('<h1>What\'s the most you\'d ' + (many ? 'spend?' : 'pay?') + '</h1><p class="lead">' + (many ? 'I\'ll look for ' + esc(names(S.things)) + '. ' : '') + 'I can\'t go over it.</p><form class="amt" id="f"><input name="v" inputmode="decimal" autocomplete="off" aria-label="The most you\'d pay" placeholder="Example: $' + set[1] + '"><button>Find it</button></form><div class="sums">' + set.map(function (n) { return '<button type="button" class="line" data-n="' + n + '">$' + n + '</button>'; }).join('') + '</div><p class="small" id="bad" role="status">' + esc(note || '') + '</p>');
+    var many = S.things.length > 1 && !S.any, set = many ? [150, 300, 500] : [25, 50, 100]; if (SAFE) { set = set.filter(function (n) { return n * 100 < SAFE; }).slice(-2).concat(Math.floor(SAFE / 100)); }
+    draw('<h1>What\'s the most you\'d ' + (many ? 'spend?' : 'pay?') + '</h1><p class="lead">' + (many ? 'I\'ll look for ' + esc(names(S.things)) + '. ' : '') + 'I can\'t go over it.' + (SAFE ? ' ' + usd(Math.floor(SAFE / 100) * 100) + ' is what\'s left after your bills.' : '') + '</p><form class="amt" id="f"><input name="v" inputmode="decimal" autocomplete="off" aria-label="The most you\'d pay" placeholder="Example: $' + (set[1] || set[0]) + '"><button>Find it</button></form><div class="sums">' + set.map(function (n) { return '<button type="button" class="line" data-n="' + n + '">$' + n + '</button>'; }).join('') + '</div><p class="small" id="bad" role="status">' + esc(note || '') + '</p>');
     var go = function (n) { if (!(n >= 1 && n <= 10000)) { $('bad').textContent = 'Type a dollar amount, like $50.'; $('f').v.focus(); return; } S.max = Math.round(n * 100); S.said = false; if (S.tix) shows(); else look(); };
     $('f').onsubmit = function (e) { e.preventDefault(); go(V.money(this.v.value)); }; [].forEach.call(W.querySelectorAll('[data-n]'), function (b) { b.onclick = function () { go(+b.getAttribute('data-n')); }; }); focus($('f').v);
     T.ask([line || (note ? 'none' : many ? 'mostall' : 'most')], function hear(v) { var n = V.money(v); if (n >= 1 && n <= 10000) return go(n); if (V.split(v).item.split(' ').length > 3) return ask(v); T.ask(['num'], hear); });
@@ -101,7 +106,7 @@
     var got = chosen(), t = sum(), i = 0; if (!got.length || t > S.max) return; var me = ++turn; T.say([]);
     draw('<h1>You said yes. Checking out.</h1><p class="lead" id="now" role="status"></p>' + WAVE); (function next() { if (me !== turn) return; if (i === got.length) return done(got, t); $('now').textContent = 'Practicing the checkout at ' + got[i++].o.store + '.'; setTimeout(next, got.length > 1 ? 700 : 1300); })();
   }
-  function done(got, t) {
+  function done(got, t) { told = false;
     draw('<div class="paid"><div><h1 class="yes">You<br> said<br> yes.</h1><p class="lead">That\'s an agentic payment. You set the limit, your agent did the shopping, and nothing moved until you tapped.</p><div class="btns"><button type="button" id="again">Ask for something else</button><a class="btn line" style="text-decoration:none" id="join2" href="#early">Get early access</a><a class="link" style="display:inline-flex;align-items:center" href="https://ht7pay.vercel.app/shop">Have an invite? Sign in</a></div></div><div class="paper"><h2>' + esc(S.title) + '</h2><ul>' + got.map(function (x) { return '<li><span>' + (x.qty > 1 ? x.qty + ' &times; ' : '') + esc(x.o.product) + '<small>' + esc(x.o.store) + '</small></span><span>' + cash(x.o.total) + '</span></li>'; }).join('') + '</ul><p class="all"><span>Total</span><span>' + cash(t) + '</span></p><p style="font-weight:600;font-size:20px">' + (S.max > t ? cash(S.max - t) + ' under your limit.' : 'Right at your limit.') + '</p><p class="small">Practice receipt. Nothing was really bought.</p></div></div>'); $('again').onclick = fresh; $('join2').onclick = join; T.ask(['paid', 'practice', 'next'], ask);
   }
   $('ask').onsubmit = function (e) { e.preventDefault(); T.end(); ask($('say').value); }; if (T.can) { $('talk').hidden = false; $('talk').onclick = function () { $('heard').textContent = ''; T.start(ask); }; }
