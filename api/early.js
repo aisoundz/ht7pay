@@ -11,6 +11,6 @@ module.exports = async (req, res) => {
   const now = Date.now(), d = new Date(now).toISOString().slice(0, 10); if (d !== day) { day = d; total = 0; seen.clear(); }
   const ip = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0], hits = (seen.get(ip) || []).filter((x) => now - x < 36e5); if (hits.length >= PER_HOUR || total >= PER_DAY) return send(429, { error: 'busy' }); hits.push(now); seen.set(ip, hits); total++;
   /* Every answer takes about as long, so the wait doesn't give away who is already on the list. */
-  const slow = NOTE.on() ? new Promise((y) => setTimeout(y, 1500)) : null;
+  const slow = NOTE.on() ? new Promise((y) => setTimeout(y, 2500)) : null;
   try { const fresh = await EARLY.add(email); if (NOTE.on()) await Promise.all([slow, fresh ? EARLY.waiting().then(NOTE.joined).catch((e) => console.error('note', e.message)) : null]); return send(200, { ok: true }); } catch (e) { console.error('early', e.message); return send(503, { error: 'down' }); }
 };
