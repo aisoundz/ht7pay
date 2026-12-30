@@ -69,7 +69,7 @@
   var T = {
     on: false, can: V.can || OWN, work: work,
     /* Starts from a tap, which is what lets a phone play sound. */
-    start: function (heard) { T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-found', 'hi', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
+    start: function (heard) { T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-found', 'hi', 'kids', 'size', 'people', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
       if (!OWN) { T.ask(['hi'], heard); return; }
       /* Microphone first, then the hello, so the sound doesn't change halfway through a word. */
       quiet(); try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {} N.textContent = 'Allow the microphone, and we can talk.'; Q.load().catch(function (e) { log('ears: ' + e.message); }); var id = me, go = function () { if (id === me && T.on) { wake(); T.ask(['hi'], heard); } }; Q.mic(C).then(go, go); },
