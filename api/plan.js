@@ -1,8 +1,8 @@
 /* HT7 Pay: turns what someone typed into a plan, using Claude.
    The key lives only in the host's private settings (ANTHROPIC_API_KEY). Nothing typed is saved or logged here.
    The AI only reads and suggests. The page does the money math and nothing is ever really paid. */
-const OK = ['https://ht7pay.com', 'https://www.ht7pay.com'];
-const MODEL = 'claude-haiku-5-5', PER_HOUR = 15, PER_DAY = 800;   // per visitor, and for everyone on this server
+const OK = ['https://ht7pay.com', 'https://www.ht7pay.com', 'https://ht7pay.vercel.app'];
+const MODEL = 'claude-haiku-5-5', PER_HOUR = 40, PER_DAY = 800;   // per visitor, and for everyone on this server
 const seen = new Map(); let day = '', total = 0;
 
 const str = { type: 'string' }, num = { type: 'number' }, bool = { type: 'boolean' };
@@ -26,7 +26,7 @@ Pick one type:
   If they ask for a real store, a website, a link, a photo or a live price, never decline because of that. Plan the item with the price they gave, and add the note "I can't look up real stores here, so this uses a made-up one." If they gave no price, ask the most they would pay.
 - "project": something bigger with several things to pay for, to put on, plan or save for (an event, trip, move, repair, business, or a goal like saving money or paying off debt). Fill in "project" with 4 to 9 steps in the order to PAY them, shares adding to 100. Every step must be something that really costs money. Free things, like measuring or comparing prices, go in a "why", never as a step. Put anything that must be checked or approved first at the top, such as permits, insurance or who really owns the place. The last step is always "Keep for surprises". Each "why" is one short, useful sentence for their exact situation. If no budget was given, choose a sensible starting one above 0 and set budget_was_given false. A problem with no amounts, like a broken car, is a project: plan it from finding out what is wrong to paying for the fix. name is one to three lowercase words, like "warehouse concert". place is a city they named, or "".
 - "bills": they want their bills found, sorted or paid but gave no amounts. You cannot see anyone's bills, so never guess amounts. List any they named in bills_named. reply is "" unless they said they are off to do something fun, like a movie: then one short line, like "Enjoy the movie." If they mention work, stress, being busy or money trouble, reply is "".
-- "question": you truly cannot make a useful plan without one fact. Put ONE short question in reply. Prefer making a plan over asking. If they want one thing with no price, ask the most they would pay.
+- "question": you truly cannot make a useful plan without one fact. Put ONE short question in reply. Prefer making a plan over asking. Never ask what is in the bank or when they get paid: the page asks that itself. If they later correct a bill or an amount, use the newest one. If they want one thing with no price, ask the most they would pay.
 - "decline": illegal, harmful, gambling, picking investments, or nothing to do with money or planning. Say so kindly in one or two sentences in reply.
 
 If someone sounds unsafe or in crisis, use "decline" and gently tell them they can call or text 988 in the US. If they cannot cover food, rent or power, mention in notes that they can call 211 for local help.

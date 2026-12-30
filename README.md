@@ -12,6 +12,7 @@ The site at https://ht7pay.com. A free tool that plans a month of bills, finds t
 - `lib/real.js` and `wallet/mac.mjs` are Regular: $25 at most, one approval. HT7 Pay checks what the agent found and asks Link through the owner's Mac, and the person's yes in Link is the only yes. The one-time card shows only on that Mac. HT7 Pay never sees it.
 - `wallet/buy.mjs` runs on the owner's own computer for a small real purchase with Link ($25 at most).
 - Every search only finds new things, unless the person asks for used (`wantsUsed` in `lib/find.js`).
+- `bills.js` is the bill side of the conversation: the plan, safe to spend, and calendar reminders. `engine.js` does the math and `api/plan.js` reads what they said. `money.html` only sends old links home.
 - `ears.js` and `ears/` are our own listening for iPhones: a small English speech model that runs on the phone. About 43 MB, downloaded once and kept. Add `?ears` to use it in any browser, `?debug` to see each step.
 - `voice/ht7-sting.mp3`, `ht7-work.mp3` and `ht7-found.mp3` are the HT7 sound. It plays while the wave is on the screen, only when talking.
 - `icon-180.png`, `icon-192.png`, `icon-512.png` and `site.webmanifest` are the Home Screen icon and name. Phones keep the old icon until the page is added again.

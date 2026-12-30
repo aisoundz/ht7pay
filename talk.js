@@ -7,7 +7,7 @@
      and the box to type in always shows up when nothing is heard. */
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1), AC = window.AudioContext || window.webkitAudioContext, C = null, src = null, bufs = {};
   var Q = window.HT7EARS, OWN = !!(Q && Q.can && (IOS || /[?&]ears/.test(location.search) || !(window.SpeechRecognition || window.webkitSpeechRecognition)));
-  function buffer(k) { return bufs[k] || (bufs[k] = fetch('voice/' + k + '.mp3?v=2').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (y, n) { C.decodeAudioData(b, y, n); }); }).catch(function (e) { delete bufs[k]; throw e; })); }
+  function buffer(k) { return bufs[k] || (bufs[k] = fetch('voice/' + k + '.mp3?v=3').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (y, n) { C.decodeAudioData(b, y, n); }); }).catch(function (e) { delete bufs[k]; throw e; })); }
   function cut() { if (src) { var s = src; src = null; s.onended = null; try { s.stop(); } catch (e) {} } }
   function wake() { if (!AC) return; try { if (!C) C = new AC(); if (C.state !== 'running') C.resume().catch(function () {}); } catch (e) { C = null; } }
   function prime(go) { var S = window.speechSynthesis, U = window.SpeechSynthesisUtterance, over = false, end = function () { if (!over) { over = true; go(); } }; if (!IOS || !S || !U) return end(); try { S.cancel(); var u = new U('a'); u.volume = 0; u.rate = 2; u.onend = u.onerror = end; T.last = u; S.speak(u); } catch (e) { return end(); } setTimeout(end, 900); }
@@ -20,7 +20,7 @@
       once('ht7-sting', b.g, t).then(add).catch(function () {}); buffer('ht7-work').then(function (x) { if (bed !== b) return; var s = C.createBufferSource(); s.buffer = x; s.loop = true; s.loopStart = .06; s.loopEnd = 2.46; s.connect(b.g); s.start(Math.max(C.currentTime, t + 1.55), .06); add(s); }).catch(function () {}); return; }
     if (!bed) return; var o = bed; bed = null; off = Date.now(); o.g.gain.cancelScheduledValues(C.currentTime); o.g.gain.setTargetAtTime(0, C.currentTime, .12); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, 700);
   }
-  A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=2'; };
+  A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=3'; };
   /* Common lines are fetched as soon as someone talks, so there is no gap. */
   function warm(a) { if (C) { a.forEach(function (k) { if (X.lines[k] || /^ht7-/.test(k)) buffer(k).catch(function () {}); }); return; } a.forEach(function (k) { if (got[k] || !X.lines[k]) return; fetch(url(k)).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { if (b) got[k] = URL.createObjectURL(b); }).catch(function () {}); }); }
   /* On an iPhone this sends the sound to the loud speaker, even with the ringer off. */
@@ -74,7 +74,7 @@
       /* Microphone first, then the hello, so the sound doesn't change halfway through a word. */
       quiet(); try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {} N.textContent = 'Allow the microphone, and we can talk.'; Q.load().catch(function (e) { log('ears: ' + e.message); }); var id = me, go = function () { if (id === me && T.on) { wake(); T.ask(['hi'], heard); } }; Q.mic(C).then(go, go); },
     /* Says it, then listens for the answer. */
-    ask: function (a, heard) { if (!T.on) return; quiet(); then = heard; var id = me, on = !!bed || Date.now() - off < 400; work(false); if (!on || !C || !/^(one|two|three|plan|events|paid)$/.test(a[0])) return play(a, listen); once('ht7-found', C.destination).catch(function () {}); setTimeout(function () { if (id === me) play(a, listen); }, 420); },
+    ask: function (a, heard) { if (!T.on) return; quiet(); then = heard; var id = me, on = !!bed || Date.now() - off < 400; work(false); if (!on || !C || !/^(one|two|three|plan|events|paid|cover|wait|short|jobplan)$/.test(a[0])) return play(a, listen); once('ht7-found', C.destination).catch(function () {}); setTimeout(function () { if (id === me) play(a, listen); }, 420); },
     /* Says it and doesn't listen. */
     say: function (a) { if (!T.on) return; quiet(); then = null; play(a, function () {}); },
     also: function (a) { if (!T.on || busy) return; play(a, function () {}); },
