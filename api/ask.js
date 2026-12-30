@@ -1,16 +1,17 @@
 /* The home page's agent. Someone says what they need; this works out what to buy, looks in real stores and hands back real picks.
    Two calls, so the page can show each step: {text} gives the shopping list, {things, max, zip} gives the picks.
    Open to anyone, so it can only look. There is no way to pay from here, and nothing typed is saved. */
-const { find, fits } = require('../lib/find.js'), { sift } = require('./mcp.js'), { rank } = require('../lib/rank.js'), SHOP = require('../lib/shop.js'), V = require('../voice.js'), AWAY = require('../lib/away.js'), TIX = require('../lib/tickets.js');
+const { find, fits, wantsUsed } = require('../lib/find.js'), { sift } = require('./mcp.js'), { rank } = require('../lib/rank.js'), SHOP = require('../lib/shop.js'), V = require('../voice.js'), AWAY = require('../lib/away.js'), TIX = require('../lib/tickets.js');
 const OK = ['https://ht7pay.com', 'https://www.ht7pay.com', 'https://ht7pay.vercel.app'], MODEL = 'claude-haiku-5-5', PER_HOUR = 80, PER_DAY = 1200, MAX = 1000000;
 const seen = new Map(); let day = '', total = 0;
 const str = { type: 'string' }, num = { type: 'number' }, obj = (p) => ({ type: 'object', properties: p, required: Object.keys(p), additionalProperties: false }), list = (p) => ({ type: 'array', items: p });
-const LIST = obj({ type: { type: 'string', enum: ['shop', 'away', 'money', 'question', 'decline'] }, reply: str, title: str, limit: { type: ['number', 'null'] }, pick_one: { type: 'boolean' }, things: list(obj({ name: str, search: str, quantity: num, share_percent: num })), not_here: list(str), away: obj({ what: { type: 'string', enum: [...AWAY.WHAT, 'none'] }, name: str, place: str, state: str, from: str, to: str, date: str, end: str, count: num }) });
+const LIST = obj({ type: { type: 'string', enum: ['shop', 'away', 'money', 'question', 'decline'] }, reply: str, title: str, limit: { type: ['number', 'null'] }, pick_one: { type: 'boolean' }, used_ok: { type: 'boolean' }, things: list(obj({ name: str, search: str, quantity: num, share_percent: num })), not_here: list(str), away: obj({ what: { type: 'string', enum: [...AWAY.WHAT, 'none'] }, name: str, place: str, state: str, from: str, to: str, date: str, end: str, count: num }) });
 const RULES = `You are the shopping agent inside HT7 Pay. Read what a person typed and turn it into a short list of real products to look for in online stores.
 - "shop": they want one thing, or have a plan that needs things (a party, a trip, a new baby, a home office). One thing they named is ONE entry: never add extras. A plan gets 3 to 5 entries: the products that matter most, each something a store ships in a box.
   name is what a person would call it, one to four words. search is what to type into a store's search, two to five plain words, with their size, color, brand or model if they gave one. quantity is 1 unless they said a number. Never choose more for them. share_percent splits the money across the list, adding to 100.
   limit is the most they said they will pay in all, in dollars. "2 drives, $60 each" is 120. null if they did not say. Never make one up.
-  A gift or "something for" a person, when they did not name the item, is a choice, not a list: pick_one is true and things is 3 different ideas they could buy INSTEAD of each other, best match first, each a good gift on its own that a store sells near the limit. share_percent is 100 for each. pick_one is false for everything else, and for a gift they did name.
+  A gift or "something for" a person, when they did not name the item, is a choice, not a list: pick_one is true and things is 3 different ideas they could buy INSTEAD of each other, best match first, each a good gift on its own. Pick things where a nice one costs 60 to 90 percent of the limit, not small add-ons. share_percent is 100 for each. pick_one is false for everything else, and for a gift they did name.
+  used_ok is true only if they asked for used, pre-owned, refurbished, open box or vintage. Otherwise false: everything is new.
   title is what this is for in one to four words, like "Concert party" or "Bluetooth speaker". not_here lists up to 3 big things the plan needs that a store cannot ship, like "a venue" or "permits". [] if none.
 - "away": event tickets, a flight, a restaurant or a ride. These are not products, so things is []. Fill away with only what they said:
   what is "tickets", "flight", "restaurant" or "ride". name is the event, artist, team or kind of food. place is the city and state its two-letter code, for tickets and restaurants. from and to are the cities, airports or addresses for flights and rides. date is the first day and end is the last day or the return, as YYYY-MM-DD, worked out from today; "" if they did not say. count is how many people or tickets, 1 if they did not say. limit is the most for everyone together.
@@ -37,7 +38,7 @@ function backup(text) {
   if (AWAY.ABOUT.test(text)) { const a = AWAY.plain(text); if (a) return trip(a, V.split(text).max); }
   const v = V.split(text), max = v.max ? Math.round(v.max * 100) : null; if (BILLS.test(text) && !PLAN.test(text)) return { kind: 'money' };
   if (PLAN.test(text)) { const k = KITS.find((x) => x[0].test(text)); return k ? { kind: 'shop', title: k[1], max, things: clean(k[2].map(([name, search, share]) => ({ name, search, share }))), also: k[3] } : { kind: 'say', say: 'What\'s the first thing you want me to find?', solo: true }; }
-  const w = v.item.replace(/^(a|an|the|some)\s+/i, ''); return w ? { kind: 'shop', title: cap(w).slice(0, 40), max, things: clean([{ name: w, search: w }]), also: [] } : { kind: 'say', say: 'What do you want to buy?', solo: true };
+  const w = v.item.replace(/^(a|an|the|some)\s+/i, ''); return w ? { kind: 'shop', title: cap(w).slice(0, 40), used: wantsUsed(text), max, things: clean([{ name: w, search: w }]), also: [] } : { kind: 'say', say: 'What do you want to buy?', solo: true };
 }
 
 /* Tickets, flights, restaurants and rides. With a Ticketmaster key, tickets get real listings. Everything else is a filled-in link. */
@@ -52,27 +53,31 @@ async function plan(text) {
   let r = null; if (process.env.ANTHROPIC_API_KEY) try { r = await claude(RULES + `\nToday is ${new Date().toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', weekday: 'long' })}, ${new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })}.`, text, LIST, 12000); } catch (e) { console.error('ask', e.message); }
   if (!r) return backup(text);
   const type = String(r.type).toLowerCase(), things = clean(r.things); if (type === 'money') return { kind: 'money' }; if (type === 'away' || (type === 'question' && enough(r.away))) { const a = AWAY.clean(r.away); return a ? trip(a, r.limit) : { kind: 'say', say: cut(r.reply, 300) || ASK[(r.away || {}).what] || 'Tell me a little more.' }; } if (type !== 'shop' || !things.length) return { kind: 'say', say: cut(r.reply, 300) || 'What do you want to buy?', no: type === 'decline' };
-  const max = Math.round(Number(r.limit) * 100); return { kind: 'shop', any: r.pick_one === true && things.length > 1, title: cap(cut(r.title, 40)) || things[0].name, max: max > 0 ? Math.min(MAX, max) : null, things, also: (r.not_here || []).slice(0, 3).map((x) => cut(x, 40)).filter(Boolean) };
+  const max = Math.round(Number(r.limit) * 100); return { kind: 'shop', any: r.pick_one === true && things.length > 1, used: r.used_ok === true, title: cap(cut(r.title, 40)) || things[0].name, max: max > 0 ? Math.min(MAX, max) : null, things, also: (r.not_here || []).slice(0, 3).map((x) => cut(x, 40)).filter(Boolean) };
 }
 
 /* Step two: look in the stores, check that each listing is the right thing, rank by the full price. Together the top picks never pass the limit. */
-async function look(things, max, zip, any) {
+async function look(things, max, zip, any, used) {
   if (any) things = things.slice(0, 3).map((t) => ({ ...t, qty: 1, share: 100 }));
   const per = (t, c) => Math.floor(c / t.qty); let asked = 0, down = 0;
-  const get = async (t, c) => { if (per(t, c) < 100) return []; asked++; const r = await find({ q: t.search, max: per(t, c), zip }); if (r.down.length === r.asked.length) down++; return r.found; };
-  const sets = await Promise.all(things.map((t) => get(t, max * t.share / 100)));
+  const get = async (t, c, min) => { if (per(t, c) < 100) return []; asked++; const r = await find({ q: t.search, max: per(t, c), zip, min, used }); if (r.down.length === r.asked.length) down++; return r.found; };
+  /* Gift ideas look in the top half of the limit first. */
+  const sets = await Promise.all(things.map((t) => get(t, max * t.share / 100, any ? Math.floor(max / 2) : 0)));
   /* Each thing gets its own check, all at the same time. If one doesn't finish, only that one falls back to matching words. */
   const check = async (sets) => { const a = await Promise.all(things.map((t, i) => (sets[i].length ? judge(`${t.name} (${t.search})`, t.search, sets[i]) : { sure: true, keep: [] }))); return { sure: a.every((x) => x.sure), sets: a.map((x) => x.keep) }; };
   const pick = (t, found, c) => { const { fit } = sift(found, per(t, c), null); return fit.length ? rank(fit) : []; };
   let k = await check(sets), tops = things.map((t, i) => pick(t, k.sets[i], max * t.share / 100));
   /* Money the others didn't use can go to the ones that came up empty. */
   if (any) { /* Different ideas, one choice: the best find for each, in the agent's order. Every one fits the whole limit by itself. */
-    if (asked && down === asked) return { kind: 'down' }; const best = things.map((t, i) => ({ t, o: tops[i][0] })).filter((x) => x.o); return { kind: 'picks', max, any: true, sure: k.sure, picks: [{ name: 'Ideas', qty: 1, options: best.map(({ t, o }) => ({ ...show(o, 1), idea: t.name, why: 'Different ideas, so pick the one they\'d like most.' })) }] };
+    const low = things.map((_, i) => i).filter((i) => !tops[i].length);
+    if (low.length) { /* Nothing nice near the limit, so go lower for that idea and take the best priced one that fits. */
+      const more = await Promise.all(things.map((t, i) => (low.includes(i) ? get(t, max) : []))); if (more.some((a) => a.length)) { const k2 = await check(more); low.forEach((i) => { tops[i] = pick(things[i], k2.sets[i], max).sort((a, b) => b.total - a.total); }); k = { sure: k.sure && k2.sure }; } }
+    if (asked && down === asked) return { kind: 'down' }; const best = things.map((t, i) => ({ t, o: tops[i][0] })).filter((x) => x.o), allNew = best.every(({ o }) => o.info.cond === 'new'); return { kind: 'picks', max, any: true, sure: k.sure, picks: [{ name: 'Ideas', qty: 1, options: best.map(({ t, o }) => ({ ...show(o, 1), idea: t.name, why: allNew ? 'Different ideas, all listed as new. Pick the one they\'d like most.' : 'Different ideas, so pick the one they\'d like most.' })) }] };
   }
   const spent = () => tops.reduce((n, a, i) => n + (a[0] ? a[0].total * things[i].qty : 0), 0), empty = things.map((_, i) => i).filter((i) => !tops[i].length);
   if (empty.length && down < asked) { const each = Math.floor((max - spent()) / empty.length), more = await Promise.all(things.map((t, i) => (empty.includes(i) && each > max * t.share / 100 * 1.15 ? get(t, each) : []))); if (more.some((a) => a.length)) { const k2 = await check(more); empty.forEach((i) => { tops[i] = pick(things[i], k2.sets[i], each); }); k = { sure: k.sure && k2.sure }; } }
   if (asked && down === asked) return { kind: 'down' };
-  function show(o, q) { const s = SHOP.of({ real: true, store: o.store, link: o.link, src: o.src }) || {}, a = SHOP.about(o.info, o.store, true), m = (v) => (typeof v === 'number' ? v * q : v); return { rank: o.rank, store: o.store, product: o.info.product || '', total: o.total * q, parts: { ...o.parts, item: m(o.parts.item), tax: m(o.parts.tax), ship: m(o.parts.ship) }, why: o.why, img: o.img || '', url: s.ok ? s.url : '', site: s.ok ? s.site : '', notes: a ? a.notes.map((n) => n.title) : [] }; }
+  function show(o, q) { const s = SHOP.of({ real: true, store: o.store, link: o.link, src: o.src }) || {}, a = SHOP.about(o.info, o.store, true), m = (v) => (typeof v === 'number' ? v * q : v); return { rank: o.rank, store: o.store, product: o.info.product || '', total: o.total * q, parts: { ...o.parts, item: m(o.parts.item), tax: m(o.parts.tax), ship: m(o.parts.ship) }, why: o.why, img: o.img || '', url: s.ok ? s.url : '', site: s.ok ? s.site : '', notes: (a ? a.notes.map((n) => n.title) : []).concat(!used && !o.info.cond ? ['The store doesn\'t say if this is new.'] : []) }; }
   return { kind: 'picks', max, sure: k.sure, picks: things.map((t, i) => ({ name: t.name, qty: t.qty, options: tops[i].map((o) => show(o, t.qty)) })) };
 }
 
@@ -103,6 +108,6 @@ module.exports = async (req, res) => {
   const text = typeof b.text === 'string' ? b.text.trim().slice(0, 1000) : '', things = clean(b.things), max = Math.round(Number(b.max)); const tix = !text && b.tickets && typeof b.tickets === 'object' ? AWAY.clean({ ...b.tickets, what: 'tickets' }) : null; if (!text && !((things.length || tix) && max >= 100 && max <= MAX)) return send(400, { error: 'empty' });
   const now = Date.now(), d = new Date(now).toISOString().slice(0, 10); if (d !== day) { day = d; total = 0; seen.clear(); }
   const ip = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0], hits = (seen.get(ip) || []).filter((x) => now - x < 36e5); if (hits.length >= PER_HOUR || total >= PER_DAY) return send(429, { error: 'busy' }); hits.push(now); seen.set(ip, hits); total++;
-  try { return send(200, text ? (b.on && typeof b.on === 'object' ? await turn(text, b.on) : await plan(text)) : tix ? (TIX.on() ? await tickets(tix, max) : AWAY.card(tix)) : await look(things, max, /^\d{5}$/.test(b.zip) ? b.zip : '', b.any === true)); } catch (e) { console.error('ask', e.message); return send(502, { error: 'down' }); }
+  try { return send(200, text ? (b.on && typeof b.on === 'object' ? await turn(text, b.on) : await plan(text)) : tix ? (TIX.on() ? await tickets(tix, max) : AWAY.card(tix)) : await look(things, max, /^\d{5}$/.test(b.zip) ? b.zip : '', b.any === true, b.used === true)); } catch (e) { console.error('ask', e.message); return send(502, { error: 'down' }); }
 };
 module.exports.right = right;
