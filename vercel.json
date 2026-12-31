@@ -97,6 +97,39 @@
   ],
   "redirects": [
     {
+      "source": "/",
+      "has": [
+        {
+          "type": "host",
+          "value": "connect.anisbuilds.com"
+        }
+      ],
+      "destination": "https://anisbuilds.com/",
+      "permanent": false
+    },
+    {
+      "source": "/:page(index.html|learn.html|money.html|widget.html|shop|dashboard|controls|try)",
+      "has": [
+        {
+          "type": "host",
+          "value": "connect.anisbuilds.com"
+        }
+      ],
+      "destination": "https://ht7pay.com/",
+      "permanent": false
+    },
+    {
+      "source": "/favicon.:ext(svg|ico)",
+      "has": [
+        {
+          "type": "host",
+          "value": "connect.anisbuilds.com"
+        }
+      ],
+      "destination": "/anisbuilds.svg",
+      "permanent": false
+    },
+    {
       "source": "/regular",
       "destination": "/dashboard",
       "permanent": false

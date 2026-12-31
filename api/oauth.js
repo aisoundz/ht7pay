@@ -2,10 +2,10 @@
    Nothing is stored: every code and token is sealed, runs out, and names one person from lib/invites.js.
    Limit of storing nothing: a single token can't be cancelled on its own. Turning the person off in lib/invites.js cancels all of theirs. */
 const { createHash, randomBytes } = require('crypto');
-const { seal, open } = require('../lib/seal.js'), { SITE, RESOURCE, BUILDS, door, key, byInvite, whoIs, fromLink } = require('../lib/auth.js'), GUESTS = require('../lib/guests.js');
+const { seal, open } = require('../lib/seal.js'), { SITE, RESOURCE, BUILDS, BUILDS_SITE, OLD_BUILDS, atBuilds, door, key, byInvite, whoIs, fromLink } = require('../lib/auth.js'), GUESTS = require('../lib/guests.js');
 const { esc, page, buildsPage } = require('../lib/page.js');
 const HOUR = 36e5, used = new Map();
-const SIDE = { practice: { home: SITE, aud: RESOURCE, scope: 'practice', name: 'HT7 Pay' } };
+const SIDE = { practice: { home: SITE, aud: RESOURCE, scope: 'practice', name: 'HT7 Pay' }, builds: { home: BUILDS_SITE, aud: BUILDS, scope: 'practice', name: 'AnisBuilds' } };
 
 /* Only these apps can receive a sign-in. */
 const APPS = [
@@ -20,13 +20,13 @@ const one = (v) => (typeof v === 'string' ? v : '');
 function request(q, on) {
   const k = key('client'), c = k && open(k, one(q.client_id), 'client'), uri = one(q.redirect_uri);
   if (!c || !c.uris.includes(uri) || !appFor(uri)) return null;
-  const aud = one(q.resource).replace(/\/$/, '') || on.aud, bad = one(q.response_type) !== 'code' ? 'unsupported_response_type' : one(q.code_challenge_method) !== 'S256' || !/^[\w-]{43}$/.test(one(q.code_challenge)) ? 'invalid_request' : ![on.aud, BUILDS].includes(aud) ? 'invalid_target' : '';
-  return { app: appFor(uri), uri, bad, aud, builds: aud === BUILDS, state: one(q.state), challenge: one(q.code_challenge), client: one(q.client_id) };
+  const aud = one(q.resource).replace(/\/$/, '') || on.aud, bad = one(q.response_type) !== 'code' ? 'unsupported_response_type' : one(q.code_challenge_method) !== 'S256' || !/^[\w-]{43}$/.test(one(q.code_challenge)) ? 'invalid_request' : !(on.aud === BUILDS ? [BUILDS] : [RESOURCE, OLD_BUILDS]).includes(aud) ? 'invalid_target' : '';
+  return { app: appFor(uri), uri, bad, aud, builds: aud === BUILDS || aud === OLD_BUILDS, state: one(q.state), challenge: one(q.code_challenge), client: one(q.client_id) };
 }
 const back = (r, p, on) => { const u = new URL(r.uri); for (const [n, v] of Object.entries({ ...p, ...(r.state ? { state: r.state } : {}), iss: on.home })) u.searchParams.set(n, v); return u.href; };
 
 module.exports = async (req, res) => {
-  const op = one((req.query || {}).op), on = SIDE.practice, SCOPE = on.scope, body = req.body && typeof req.body === 'object' ? req.body : {};
+  const op = one((req.query || {}).op), on = atBuilds(req) ? SIDE.builds : SIDE.practice, SCOPE = on.scope, body = req.body && typeof req.body === 'object' ? req.body : {};
   res.setHeader('Cache-Control', 'no-store');
   const json = (c, b) => { res.statusCode = c; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(b)); };
   const html = (c, t, inner, look = page) => { res.statusCode = c; res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'same-origin'); res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'"); res.end(look(t, inner)); };
@@ -34,7 +34,7 @@ module.exports = async (req, res) => {
   const need = (m) => { if (req.method === m) return true; res.setHeader('Allow', m); json(405, { error: 'method_not_allowed' }); return false; };
 
   if (one((req.query || {}).m)) return json(404, { error: 'not_found' });   // old Regular addresses
-  if (op === 'resource') return json(200, { resource: one((req.query || {}).at) === 'anisbuilds' ? BUILDS : on.aud, authorization_servers: [on.home], scopes_supported: [SCOPE], bearer_methods_supported: ['header'], resource_name: one((req.query || {}).at) === 'anisbuilds' ? 'AnisBuilds' : 'HT7 Pay (practice)' });
+  if (op === 'resource') return json(200, { resource: on.aud === RESOURCE && one((req.query || {}).at) === 'anisbuilds' ? OLD_BUILDS : on.aud, authorization_servers: [on.home], scopes_supported: [SCOPE], bearer_methods_supported: ['header'], resource_name: on.aud === BUILDS || one((req.query || {}).at) === 'anisbuilds' ? 'AnisBuilds' : 'HT7 Pay (practice)' });
   if (op === 'server') return json(200, { issuer: on.home, authorization_endpoint: on.home + '/oauth/authorize', token_endpoint: on.home + '/oauth/token', registration_endpoint: on.home + '/oauth/register', response_types_supported: ['code'], grant_types_supported: ['authorization_code', 'refresh_token'], code_challenge_methods_supported: ['S256'], token_endpoint_auth_methods_supported: ['none'], scopes_supported: [SCOPE], authorization_response_iss_parameter_supported: true });
   if (!key('client')) return op === 'authorize' ? html(503, 'Sign-in is off', '<h1>Sign-in isn\'t on yet.</h1><p>Try again later.</p>') : json(503, { error: 'temporarily_unavailable' });
 
@@ -55,7 +55,7 @@ module.exports = async (req, res) => {
     try {
       me = s && !s.expired && !s.m ? await whoIs(s.who) : null;
       if (link) { who = door(byInvite(fromLink(one(body.invite)))); if (!who) why = 'That link didn\'t work. Copy the whole thing and try again.'; }
-      else if (tap && req.headers.origin !== SITE) why = 'That didn\'t come from this page. Press Connect again.';
+      else if (tap && req.headers.origin !== on.home) why = 'That didn\'t come from this page. Press Connect again.';
       else if (tap && me) who = me;
       else if (tap) {
         who = await GUESTS.create(String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || '').split(',')[0]);

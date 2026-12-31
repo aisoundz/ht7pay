@@ -248,10 +248,10 @@ const fast = new Map();   // requests in the last minute, for each one-tap accou
 module.exports = async (req, res) => {
   const send = (c, b) => { res.statusCode = c; res.setHeader('Cache-Control', 'no-store'); if (b === undefined) return res.end(); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(b)); };
   if ((req.query || {}).m) return send(404, { error: 'Not found' });   // old Regular addresses
-  const builds = (req.query || {}).at === 'anisbuilds', invite = String((req.query || {}).key || ''), t = invite ? null : AUTH.byToken(req.headers.authorization, builds); let who = invite ? AUTH.door(AUTH.byInvite(invite)) : null;
+  const own = AUTH.atBuilds(req), builds = own || (req.query || {}).at === 'anisbuilds', invite = String((req.query || {}).key || ''), t = invite ? null : AUTH.byToken(req.headers.authorization, builds); let who = invite ? AUTH.door(AUTH.byInvite(invite)) : null;
   if (t) try { who = await AUTH.whoIs(t.hash); if (who && t.app) who.app = t.app; } catch (e) { console.error('who', e.message); return send(503, { error: 'Try again in a minute' }); }
   if (!who && invite) return send(404, { error: 'Not found' });
-  if (!who) { res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${AUTH.SITE}/.well-known/oauth-protected-resource/${builds ? 'anisbuilds' : 'mcp'}", scope="practice"`); return send(401, { error: 'Sign in first' }); }
+  if (!who) { res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${own ? AUTH.BUILDS_SITE : AUTH.SITE}/.well-known/oauth-protected-resource/${builds && !own ? 'anisbuilds' : 'mcp'}", scope="practice"`); return send(401, { error: 'Sign in first' }); }
   if (req.method === 'DELETE') return send(200, {}); if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(405, { error: 'POST only' }); }
   if (who.guest) { const now = Date.now(), h = (fast.get(who.hash) || []).filter((x) => now - x < 6e4); if (fast.size > 5000) fast.clear(); h.push(now); fast.set(who.hash, h); if (h.length > 90) return send(429, { error: 'Slow down' }); }
   const key = invite ? createHash('sha256').update('ht7pay-seal:' + invite).digest() : personKey(who), body = req.body;
