@@ -14,12 +14,13 @@ async function gather(who) {
 module.exports = async (req, res) => {
   const store = one((req.query || {}).p) === 'shop', PATH = store ? '/shop' : '/dashboard', IN = 'ht7', SAY = 'ht7m';
   const put = (c, type, b) => { res.statusCode = c; for (const [n, v] of Object.entries({ 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin', 'Content-Security-Policy': `default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self' ${PICS.join(' ')}; form-action 'self' ${Object.values(DASH.ASK).map((u) => new URL(u).origin).join(' ')}; frame-ancestors 'none'; base-uri 'none'` })) res.setHeader(n, v); res.end(b); };
-  const html = (c, b) => put(c, 'text/html; charset=utf-8', b), cookies = [], set = (n, v, age) => { cookies.push(`${n}=${v}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Strict`); res.setHeader('Set-Cookie', cookies.length > 1 ? cookies : cookies[0]); };
+  const html = (c, b) => put(c, 'text/html; charset=utf-8', b), cookies = [], set = (n, v, age) => { cookies.push(`${n}=${v}; Path=/; Max-Age=${age}; HttpOnly; Secure; SameSite=Lax`); res.setHeader('Set-Cookie', cookies.length > 1 ? cookies : cookies[0]); };
   const go = (u = PATH) => { res.statusCode = 303; res.setHeader('Location', u); res.setHeader('Cache-Control', 'no-store'); res.setHeader('Referrer-Policy', 'no-referrer'); res.end(); }, get = (n) => (new RegExp('(?:^|;\\s*)' + n + '=([^;]+)').exec(req.headers.cookie || '') || [])[1] || '';
   if (one((req.query || {}).m)) return go('/dashboard');   // old Regular addresses
   if (!['GET', 'POST'].includes(req.method)) { res.setHeader('Allow', 'GET, POST'); return html(405, DASH.plain('That didn\'t work.', 'Open your dashboard and try again.')); }
   if (!LEDGER.on()) return html(503, DASH.plain('Your dashboard isn\'t on yet.', 'It starts working once saved records are connected.'));
   const post = req.method === 'POST', body = post && req.body && typeof req.body === 'object' ? req.body : {}, act = one(body.do), poll = !post && one((req.query || {}).live) === '1';
+  /* The cookie is Lax so a person coming from ht7pay.com stays signed in. Nothing changes on a GET, and every POST has to come from this page. */
   if (post && req.headers.origin !== SITE) return html(403, DASH.plain('That didn\'t come from this page.', 'Open your dashboard again and retry.'));
   if (act === 'in') { const w = byInvite(fromLink(one(body.invite))); if (!door(w)) return html(401, DASH.signIn('bad')); set(IN, seal(key('session'), { t: 'session', who: w.hash, x: Date.now() + HOURS * 36e5 }), HOURS * 3600); return go(); }
   const s = open(key('session'), get(IN), 'session'), who = s && !s.expired && !s.m && door(byHash(s.who));
