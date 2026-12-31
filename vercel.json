@@ -93,6 +93,10 @@
     {
       "source": "/try",
       "destination": "/api/try"
+    },
+    {
+      "source": "/get",
+      "destination": "/get.html"
     }
   ],
   "redirects": [
@@ -108,7 +112,7 @@
       "permanent": false
     },
     {
-      "source": "/:page(index.html|learn.html|money.html|widget.html|try)",
+      "source": "/:page(index.html|get.html|get|learn.html|money.html|widget.html|try)",
       "has": [
         {
           "type": "host",
