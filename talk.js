@@ -9,7 +9,7 @@
   var Q = window.HT7EARS, OWN = !!(Q && Q.can && (IOS || /[?&]ears/.test(location.search) || !(window.SpeechRecognition || window.webkitSpeechRecognition)));
   function buffer(k) { return bufs[k] || (bufs[k] = fetch('voice/' + k + '.mp3?v=3').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (y, n) { C.decodeAudioData(b, y, n); }); }).catch(function (e) { delete bufs[k]; throw e; })); }
   function cut() { if (src) { var s = src; src = null; s.onended = null; try { s.stop(); } catch (e) {} } }
-  function wake() { if (!AC) return; try { if (!C) C = new AC(); if (C.state !== 'running') C.resume().catch(function () {}); } catch (e) { C = null; } }
+  function wake() { if (!AC) return; try { if (C && C.state === 'closed') C = null; if (!C) { C = new AC(); /* a silent blip inside the tap is what unlocks sound on an iPhone */ var z = C.createBufferSource(); z.buffer = C.createBuffer(1, 1, 22050); z.connect(C.destination); z.start(0); } if (C.state !== 'running') C.resume().catch(function () {}); } catch (e) { C = null; } }
   function prime(go) { var S = window.speechSynthesis, U = window.SpeechSynthesisUtterance, over = false, end = function () { if (!over) { over = true; go(); } }; if (!IOS || !S || !U) return end(); try { S.cancel(); var u = new U('a'); u.volume = 0; u.rate = 2; u.onend = u.onerror = end; T.last = u; S.speak(u); } catch (e) { return end(); } setTimeout(end, 900); }
   /* The HT7 sound: three notes, then a pulse for as long as the wave is on the screen. It drops under the voice. */
   var bed = null, off = 0;
@@ -17,10 +17,12 @@
   function once(k, g, at) { return buffer(k).then(function (b) { var s = C.createBufferSource(); s.buffer = b; s.connect(g); s.start(at || 0); return s; }); }
   var mute = false; try { mute = localStorage.getItem('ht7-sound') === 'off'; } catch (e) {}
   /* Plays however they asked: a tap on a suggestion, typing or talking. good = it came back with something. */
+  /* An iPhone on silent mutes a page's sound unless the page says it's playing something. While talking, the microphone's own setting stays. */
+  function loud() { if (T.on) return; try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {} }
   function work(on, good) {
-    if (on) { if (bed || mute) return; wake(); if (!C) return; var b = bed = { g: C.createGain(), s: [] }, t = C.currentTime + .03; b.g.gain.value = busy ? .3 : T.on ? 1 : .7; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
+    if (on) { if (bed || mute) return; loud(); wake(); if (!C) return; var b = bed = { g: C.createGain(), s: [] }, t = C.currentTime + .03; b.g.gain.value = busy ? .3 : T.on ? 1 : .7; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
       once('ht7-sting', b.g, t).then(add).catch(function () {}); buffer('ht7-work').then(function (x) { if (bed !== b) return; var s = C.createBufferSource(); s.buffer = x; s.loop = true; s.loopStart = .06; s.loopEnd = 2.46; s.connect(b.g); s.start(Math.max(C.currentTime, t + 1.55), .06); add(s); }).catch(function () {}); return; }
-    if (!bed) return; var o = bed; bed = null; off = Date.now(); if (good && !T.on) { var h = C.createGain(); h.gain.value = .7; h.connect(C.destination); once('ht7-found', h).catch(function () {}); } o.g.gain.cancelScheduledValues(C.currentTime); o.g.gain.setTargetAtTime(0, C.currentTime, .12); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, 700);
+    if (!bed || !C) { bed = null; return; } var o = bed; bed = null; off = Date.now(); if (good && !T.on) { var h = C.createGain(); h.gain.value = .7; h.connect(C.destination); once('ht7-found', h).catch(function () {}); } o.g.gain.cancelScheduledValues(C.currentTime); o.g.gain.setTargetAtTime(0, C.currentTime, .12); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, 700);
   }
   A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=3'; };
   /* Common lines are fetched as soon as someone talks, so there is no gap. */
@@ -89,7 +91,7 @@
   I.onfocus = function () { if (ear) deaf(); if (!busy) state(''); };
   F.onsubmit = function (e) { e.preventDefault(); var v = I.value.trim(), f = then; if (!v || !f) return; wake(); quiet(); I.blur(); box(false); N.textContent = '\u201c' + v + '\u201d'; f(v); };
   B.onclick = function () { wake(); if (busy) { quiet(); if (then) listen(); return; } if (ear) { ear.done(); return; } if (then) { quiet(); listen(); } };
-  $('hang').onclick = T.end; document.addEventListener('visibilitychange', function () { if (!document.hidden) return; work(false); if (T.on) { quiet(); if (OWN) Q.close(); } });
+  $('hang').onclick = T.end; document.addEventListener('visibilitychange', function () { if (!document.hidden) return; work(false); /* iPhones can come back from a locked screen with a player that says it's running and isn't, so the next tap gets a new one */ if (!T.on && C) { var old = C; C = null; setTimeout(function () { old.close().catch(function () {}); }, 800); } if (T.on) { quiet(); if (OWN) Q.close(); } });
   /* What they said about the picks. Common answers are read right here; anything else goes to the agent. */
   T.read = function (t, many) {
     t = ' ' + t.toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9$' ]/g, ' ').replace(/\s+/g, ' ').trim() + ' '; var has = function (r) { return r.test(t); }, short = t.trim().split(' ').length < 8;
