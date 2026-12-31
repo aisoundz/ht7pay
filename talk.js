@@ -7,7 +7,7 @@
      and the box to type in always shows up when nothing is heard. */
   var IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.platform) && navigator.maxTouchPoints > 1), AC = window.AudioContext || window.webkitAudioContext, C = null, src = null, bufs = {};
   var Q = window.HT7EARS, OWN = !!(Q && Q.can && (IOS || /[?&]ears/.test(location.search) || !(window.SpeechRecognition || window.webkitSpeechRecognition)));
-  function buffer(k) { return bufs[k] || (bufs[k] = fetch('voice/' + k + '.mp3?v=3').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (y, n) { C.decodeAudioData(b, y, n); }); }).catch(function (e) { delete bufs[k]; throw e; })); }
+  function buffer(k) { return bufs[k] || (bufs[k] = fetch('voice/' + k + '.mp3?v=4').then(function (r) { if (!r.ok) throw 0; return r.arrayBuffer(); }).then(function (b) { return new Promise(function (y, n) { C.decodeAudioData(b, y, n); }); }).catch(function (e) { delete bufs[k]; throw e; })); }
   function cut() { if (src) { var s = src; src = null; s.onended = null; try { s.stop(); } catch (e) {} } }
   function wake() { if (!AC) return; try { if (C && C.state === 'closed') C = null; if (!C) { C = new AC(); /* a silent blip inside the tap is what unlocks sound on an iPhone */ var z = C.createBufferSource(); z.buffer = C.createBuffer(1, 1, 22050); z.connect(C.destination); z.start(0); } if (C.state !== 'running') C.resume().catch(function () {}); } catch (e) { C = null; } }
   function prime(go) { var S = window.speechSynthesis, U = window.SpeechSynthesisUtterance, over = false, end = function () { if (!over) { over = true; go(); } }; if (!IOS || !S || !U) return end(); try { S.cancel(); var u = new U('a'); u.volume = 0; u.rate = 2; u.onend = u.onerror = end; T.last = u; S.speak(u); } catch (e) { return end(); } setTimeout(end, 900); }
@@ -21,19 +21,19 @@
   function loud() { if (T.on) return; try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {} }
   /* A tap plays one ready-made file the way a video plays. iPhones let that through even on silent, with no microphone open. Talk keeps its own way, so the voice and the sound can overlap. */
   /* The first search opens with the three notes. The next steps of the same one only pulse. When the answer is in, the pulse fades and the chime lands on the next beat: out0 to out5 are those endings, one for each place in the pulse, so nothing is cut or doubled. */
-  var P = new Audio(), E = new Audio(), tap = 0, opened = false, head = 1.55, timer = 0, outs = [], BEAT = .6, UP = .16; P.preload = 'none'; E.preload = 'auto'; P.onended = function () { if (tap === 1) { try { P.currentTime = head; } catch (e) {} P.play().catch(function () {}); } }; E.onended = function () { if (tap === 2) tap = 0; };
-  function load(n) { if (outs[n]) return; outs[n] = 'voice/ht7-out' + n + '.mp3?v=1'; fetch(outs[n]).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { if (b) outs[n] = URL.createObjectURL(b); }).catch(function () {}); }
+  var P = new Audio(), E = new Audio(), tap = 0, opened = false, head = 1.55, timer = 0, outs = [], BEAT = .6, UP = .25; P.preload = 'none'; E.preload = 'auto'; P.onended = function () { if (tap === 1) { try { P.currentTime = head; } catch (e) {} P.play().catch(function () {}); } }; E.onended = function () { if (tap === 2) tap = 0; };
+  function load(n) { if (outs[n]) return; outs[n] = 'voice/ht7-out' + n + '.mp3?v=2'; fetch(outs[n]).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { if (b) outs[n] = URL.createObjectURL(b); }).catch(function () {}); }
   function hum() {
     var id = {}; loud(); clearTimeout(timer); E.pause(); head = opened ? 0 : 1.55; P.src = 'voice/ht7-' + (opened ? 'pulse' : 'bed') + '.mp3?v=1'; opened = true; P.volume = 1; tap = 1; hum.id = id; for (var n = 0; n < 6; n++) load(n);
     /* The ending has its own player. Starting it silently inside the tap is what lets an iPhone play it later. */
-    if (!hum.ok) { E.src = 'voice/ht7-out0.mp3?v=1'; E.muted = true; var q = E.play(); if (q && q.then) q.then(function () { hum.ok = true; if (E.muted) { E.pause(); } }, function () {}); }
+    if (!hum.ok) { E.src = 'voice/ht7-out0.mp3?v=2'; E.muted = true; var q = E.play(); if (q && q.then) q.then(function () { hum.ok = true; if (E.muted) { E.pause(); } }, function () {}); }
     var p = P.play(); if (p && p.catch) p.catch(function (e) { log('tap sound: ' + e.name); if (hum.id !== id || tap !== 1) return; tap = 0; hum.no = true; if (document.querySelector('#work .wave')) work(true); }); sway();
   }
   /* now: stop this second (sound off, start over, page hidden). Otherwise wait for the quiet moment before the next beat, at most .6 seconds. */
   function still(good, now) {
     if (tap === 2 && now) { clearTimeout(timer); E.pause(); P.pause(); tap = 0; return; } if (tap !== 1) return; hum.id = 0; if (now || P.paused || !P.currentTime) { P.pause(); tap = 0; return; }
     tap = 2; var t = P.currentTime + .04, n = Math.max(head ? 0 : 1, Math.ceil((t - head + UP) / BEAT)), at = head + n * BEAT - UP, k = head ? (n < 2 ? n : 2 + (n - 2) % 4) : n % 4 < 2 ? n % 4 + 4 : n % 4; clearTimeout(timer);
-    if (good && !mute) { E.pause(); E.src = outs[k] || 'voice/ht7-out' + k + '.mp3?v=1'; E.muted = false; try { E.load(); } catch (e) {} }
+    if (good && !mute) { E.pause(); E.src = outs[k] || 'voice/ht7-out' + k + '.mp3?v=2'; E.muted = false; try { E.load(); } catch (e) {} }
     timer = setTimeout(function () { if (tap !== 2) return; if (!good || mute) { P.pause(); tap = 0; return; } var p = E.play(), done = function () { P.pause(); }; if (p && p.then) p.then(done, function () { if (tap !== 2) return; P.src = E.src; P.play().catch(function () {}); }); else done(); }, Math.max(0, (at - P.currentTime) * 1000));
   }
   /* The bars on the screen move with the sound: how loud it is, 25 times a second, for the opening and then one turn of the pulse. It spreads out from the middle. */
@@ -51,8 +51,8 @@
     if (on && tap === 1) { sway(); return; } if (on && !T.on && !bed && !mute && !hum.no) return hum(); if (!on) still(good, on === null);
     if (on) { if (bed || mute) return; loud(); wake(); if (!C) return; var b = bed = { g: C.createGain(), s: [], t: C.currentTime + .03 }, t = b.t; sway(); b.g.gain.value = busy ? .3 : T.on ? 1 : .7; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
       once('ht7-sting', b.g, t).then(add).catch(function () {}); buffer('ht7-work').then(function (x) { if (bed !== b) return; var s = C.createBufferSource(); s.buffer = x; s.loop = true; s.loopStart = .06; s.loopEnd = 2.46; s.connect(b.g); s.start(Math.max(C.currentTime, t + 1.55), .06); add(s); }).catch(function () {}); return; }
-    if (!bed || !C) { bed = null; return; } var o = bed, now = C.currentTime, x = good ? o.t + 1.55 - UP + BEAT * Math.max(0, Math.ceil((now + .03 - o.t - 1.55 + UP) / BEAT)) : now; bed = null; off = Date.now(); if (good && !mute) { var h = C.createGain(); h.gain.value = T.on ? .8 : .6; h.connect(C.destination); once('ht7-land', h, x + .02).catch(function () {}); }
-    o.g.gain.cancelScheduledValues(now); o.g.gain.setTargetAtTime(0, x + .02, good ? .085 : .15); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, (x - now) * 1000 + 900); return x - now;
+    if (!bed || !C) { bed = null; return; } var o = bed, now = C.currentTime, x = good ? o.t + 1.55 - UP + BEAT * Math.max(0, Math.ceil((now + .03 - o.t - 1.55 + UP) / BEAT)) : now; bed = null; off = Date.now(); if (good && !mute) { var h = C.createGain(); h.gain.value = T.on ? .8 : .6; h.connect(C.destination); once('ht7-land', h, x + .1).catch(function () {}); }
+    o.g.gain.cancelScheduledValues(now); o.g.gain.setTargetAtTime(0, x + .01, good ? .05 : .15); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, (x - now) * 1000 + 900); return x - now;
   }
   A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=3'; };
   /* Common lines are fetched as soon as someone talks, so there is no gap. */
