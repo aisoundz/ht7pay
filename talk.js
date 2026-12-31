@@ -20,12 +20,25 @@
   /* An iPhone on silent mutes a page's sound unless the page says it's playing something. While talking, the microphone's own setting stays. */
   function loud() { if (T.on) return; try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {} }
   /* A tap plays one ready-made file the way a video plays. iPhones let that through even on silent, with no microphone open. Talk keeps its own way, so the voice and the sound can overlap. */
-  var P = new Audio(), tap = 0, chime = ''; P.preload = 'none'; P.onended = function () { if (tap === 1) { try { P.currentTime = 1.6; } catch (e) {} P.play().catch(function () {}); } else tap = 0; };
-  function hum() { var id = {}; loud(); P.src = 'voice/ht7-bed.mp3?v=1'; P.volume = 1; tap = 1; hum.id = id; var p = P.play(); if (p && p.catch) p.catch(function (e) { log('tap sound: ' + e.name); if (hum.id !== id || tap !== 1) return; tap = 0; hum.no = true; if (document.querySelector('#work .wave')) work(true); }); if (!chime) { chime = 'voice/ht7-found.mp3?v=3'; fetch(chime).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { if (b) chime = URL.createObjectURL(b); }).catch(function () {}); } sway(); }
-  function still(good) { if (tap !== 1) return; hum.id = 0; if (good && !mute) { tap = 2; P.src = chime; var p = P.play(); if (p && p.catch) p.catch(function () { tap = 0; }); } else { tap = 0; P.pause(); } }
+  /* The first search opens with the three notes. The next steps of the same one only pulse. When the answer is in, the pulse fades and the chime lands on the next beat: out0 to out5 are those endings, one for each place in the pulse, so nothing is cut or doubled. */
+  var P = new Audio(), E = new Audio(), tap = 0, opened = false, head = 1.55, timer = 0, outs = [], BEAT = .6, UP = .16; P.preload = 'none'; E.preload = 'auto'; P.onended = function () { if (tap === 1) { try { P.currentTime = head; } catch (e) {} P.play().catch(function () {}); } }; E.onended = function () { if (tap === 2) tap = 0; };
+  function load(n) { if (outs[n]) return; outs[n] = 'voice/ht7-out' + n + '.mp3?v=1'; fetch(outs[n]).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { if (b) outs[n] = URL.createObjectURL(b); }).catch(function () {}); }
+  function hum() {
+    var id = {}; loud(); clearTimeout(timer); E.pause(); head = opened ? 0 : 1.55; P.src = 'voice/ht7-' + (opened ? 'pulse' : 'bed') + '.mp3?v=1'; opened = true; P.volume = 1; tap = 1; hum.id = id; for (var n = 0; n < 6; n++) load(n);
+    /* The ending has its own player. Starting it silently inside the tap is what lets an iPhone play it later. */
+    if (!hum.ok) { E.src = 'voice/ht7-out0.mp3?v=1'; E.muted = true; var q = E.play(); if (q && q.then) q.then(function () { hum.ok = true; if (E.muted) { E.pause(); } }, function () {}); }
+    var p = P.play(); if (p && p.catch) p.catch(function (e) { log('tap sound: ' + e.name); if (hum.id !== id || tap !== 1) return; tap = 0; hum.no = true; if (document.querySelector('#work .wave')) work(true); }); sway();
+  }
+  /* now: stop this second (sound off, start over, page hidden). Otherwise wait for the quiet moment before the next beat, at most .6 seconds. */
+  function still(good, now) {
+    if (tap === 2 && now) { clearTimeout(timer); E.pause(); P.pause(); tap = 0; return; } if (tap !== 1) return; hum.id = 0; if (now || P.paused || !P.currentTime) { P.pause(); tap = 0; return; }
+    tap = 2; var t = P.currentTime + .04, n = Math.max(head ? 0 : 1, Math.ceil((t - head + UP) / BEAT)), at = head + n * BEAT - UP, k = head ? (n < 2 ? n : 2 + (n - 2) % 4) : n % 4 < 2 ? n % 4 + 4 : n % 4; clearTimeout(timer);
+    if (good && !mute) { E.pause(); E.src = outs[k] || 'voice/ht7-out' + k + '.mp3?v=1'; E.muted = false; try { E.load(); } catch (e) {} }
+    timer = setTimeout(function () { if (tap !== 2) return; if (!good || mute) { P.pause(); tap = 0; return; } var p = E.play(), done = function () { P.pause(); }; if (p && p.then) p.then(done, function () { if (tap !== 2) return; P.src = E.src; P.play().catch(function () {}); }); else done(); }, Math.max(0, (at - P.currentTime) * 1000));
+  }
   /* The bars on the screen move with the sound: how loud it is, 25 times a second, for the opening and then one turn of the pulse. It spreads out from the middle. */
   var OPEN = '004554433345544333279987766666655654444555444333333344333222221233265544333222222243333322221233255', TURN = '765443221232155434332110233298765433211222154434322110233298', going = 0;
-  function beat(t) { var i = Math.floor(t * 25); return i < 0 ? 0 : +(i < OPEN.length ? OPEN[i] : TURN[(i - OPEN.length) % TURN.length]) / 9; }
+  function beat(t) { var i = Math.floor(t * 25); return i < 0 ? 0 : +(tap === 1 && !head ? TURN[i % TURN.length] : i < OPEN.length ? OPEN[i] : TURN[(i - OPEN.length) % TURN.length]) / 9; }
   function sway() {
     if (going || (window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches)) return;
     going = requestAnimationFrame(function step() {
@@ -35,10 +48,11 @@
     });
   }
   function work(on, good) {
-    if (on && tap === 1) { sway(); return; } if (on && !T.on && !bed && !mute && !hum.no) return hum(); if (!on) still(good);
+    if (on && tap === 1) { sway(); return; } if (on && !T.on && !bed && !mute && !hum.no) return hum(); if (!on) still(good, on === null);
     if (on) { if (bed || mute) return; loud(); wake(); if (!C) return; var b = bed = { g: C.createGain(), s: [], t: C.currentTime + .03 }, t = b.t; sway(); b.g.gain.value = busy ? .3 : T.on ? 1 : .7; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
       once('ht7-sting', b.g, t).then(add).catch(function () {}); buffer('ht7-work').then(function (x) { if (bed !== b) return; var s = C.createBufferSource(); s.buffer = x; s.loop = true; s.loopStart = .06; s.loopEnd = 2.46; s.connect(b.g); s.start(Math.max(C.currentTime, t + 1.55), .06); add(s); }).catch(function () {}); return; }
-    if (!bed || !C) { bed = null; return; } var o = bed; bed = null; off = Date.now(); if (good && !T.on) { var h = C.createGain(); h.gain.value = .7; h.connect(C.destination); once('ht7-found', h).catch(function () {}); } o.g.gain.cancelScheduledValues(C.currentTime); o.g.gain.setTargetAtTime(0, C.currentTime, .12); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, 700);
+    if (!bed || !C) { bed = null; return; } var o = bed, now = C.currentTime, x = good ? o.t + 1.55 - UP + BEAT * Math.max(0, Math.ceil((now + .03 - o.t - 1.55 + UP) / BEAT)) : now; bed = null; off = Date.now(); if (good && !mute) { var h = C.createGain(); h.gain.value = T.on ? .8 : .6; h.connect(C.destination); once('ht7-land', h, x + .02).catch(function () {}); }
+    o.g.gain.cancelScheduledValues(now); o.g.gain.setTargetAtTime(0, x + .02, good ? .085 : .15); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, (x - now) * 1000 + 900); return x - now;
   }
   A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=3'; };
   /* Common lines are fetched as soon as someone talks, so there is no gap. */
@@ -87,27 +101,27 @@
     try { x.start(); } catch (e) { fin('blocked'); }
   }
   var T = {
-    on: false, can: V.can || OWN, work: work,
+    on: false, can: V.can || OWN, gap: 0, work: function (on, good) { var g = work(on, good); if (!on) T.gap = T.on && good && g || 0; },
     /* Sound on or off. This phone or computer remembers it. The agent's voice has its own Stop. */
-    muted: function () { return mute; }, mute: function (m) { mute = m; try { localStorage.setItem('ht7-sound', m ? 'off' : 'on'); } catch (e) {} if (m) work(false); },
+    muted: function () { return mute; }, mute: function (m) { mute = m; try { localStorage.setItem('ht7-sound', m ? 'off' : 'on'); } catch (e) {} if (m) work(null); },
     /* Starts from a tap, which is what lets a phone play sound. */
-    start: function (heard) { still(); P.pause(); tap = 0; T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-found', 'hi', 'kids', 'size', 'people', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
+    start: function (heard) { still(false, true); T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-land', 'hi', 'kids', 'size', 'people', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
       if (!OWN) { T.ask(['hi'], heard); return; }
       /* Microphone first, then the hello, so the sound doesn't change halfway through a word. */
       quiet(); try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {} N.textContent = 'Allow the microphone, and we can talk.'; Q.load().catch(function (e) { log('ears: ' + e.message); }); var id = me, go = function () { if (id === me && T.on) { wake(); T.ask(['hi'], heard); } }; Q.mic(C).then(go, go); },
     /* Says it, then listens for the answer. */
-    ask: function (a, heard) { if (!T.on) return; quiet(); then = heard; var id = me, on = !!bed || Date.now() - off < 400; work(false); if (!on || !C || mute || !/^(one|two|three|plan|events|paid|cover|wait|short|jobplan)$/.test(a[0])) return play(a, listen); once('ht7-found', C.destination).catch(function () {}); setTimeout(function () { if (id === me) play(a, listen); }, 420); },
+    ask: function (a, heard) { if (!T.on) return; quiet(); then = heard; var id = me, wait = bed ? work(false) && 0 : Date.now() - off < 400 ? T.gap : 0; T.gap = 0; if (!wait || !C || mute) return play(a, listen); /* the chime lands first, then the voice */ setTimeout(function () { if (id === me) play(a, listen); }, wait * 1000 + 560); },
     /* Says it and doesn't listen. */
     say: function (a) { if (!T.on) return; quiet(); then = null; play(a, function () {}); },
     also: function (a) { if (!T.on || busy) return; play(a, function () {}); },
     note: function (t) { if (T.on) { N.textContent = t; said = t; } }, warm: warm, about: X.about,
-    end: function () { work(false); quiet(); if (Q) Q.close(); box(false); then = null; T.on = false; D.hidden = true; document.body.classList.remove('talking'); }
+    end: function () { opened = false; work(null); quiet(); if (Q) Q.close(); box(false); then = null; T.on = false; D.hidden = true; document.body.classList.remove('talking'); }
   };
   /* Typing answers the same question a voice would. The next line is still spoken. */
   I.onfocus = function () { if (ear) deaf(); if (!busy) state(''); };
   F.onsubmit = function (e) { e.preventDefault(); var v = I.value.trim(), f = then; if (!v || !f) return; wake(); quiet(); I.blur(); box(false); N.textContent = '\u201c' + v + '\u201d'; f(v); };
   B.onclick = function () { wake(); if (busy) { quiet(); if (then) listen(); return; } if (ear) { ear.done(); return; } if (then) { quiet(); listen(); } };
-  $('hang').onclick = T.end; document.addEventListener('visibilitychange', function () { if (!document.hidden) return; work(false); /* iPhones can come back from a locked screen with a player that says it's running and isn't, so the next tap gets a new one */ if (!T.on && C) { var old = C; C = null; setTimeout(function () { old.close().catch(function () {}); }, 800); } if (T.on) { quiet(); if (OWN) Q.close(); } });
+  $('hang').onclick = T.end; document.addEventListener('visibilitychange', function () { if (!document.hidden) return; work(null); /* iPhones can come back from a locked screen with a player that says it's running and isn't, so the next tap gets a new one */ if (!T.on && C) { var old = C; C = null; setTimeout(function () { old.close().catch(function () {}); }, 800); } if (T.on) { quiet(); if (OWN) Q.close(); } });
   /* What they said about the picks. Common answers are read right here; anything else goes to the agent. */
   T.read = function (t, many) {
     t = ' ' + t.toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9$' ]/g, ' ').replace(/\s+/g, ' ').trim() + ' '; var has = function (r) { return r.test(t); }, short = t.trim().split(' ').length < 8;
