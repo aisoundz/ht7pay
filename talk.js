@@ -19,8 +19,24 @@
   /* Plays however they asked: a tap on a suggestion, typing or talking. good = it came back with something. */
   /* An iPhone on silent mutes a page's sound unless the page says it's playing something. While talking, the microphone's own setting stays. */
   function loud() { if (T.on) return; try { if (navigator.audioSession && navigator.audioSession.type !== 'playback') navigator.audioSession.type = 'playback'; } catch (e) {} }
+  /* A tap plays one ready-made file the way a video plays. iPhones let that through even on silent, with no microphone open. Talk keeps its own way, so the voice and the sound can overlap. */
+  var P = new Audio(), tap = 0, chime = ''; P.preload = 'none'; P.onended = function () { if (tap === 1) { try { P.currentTime = 1.6; } catch (e) {} P.play().catch(function () {}); } else tap = 0; };
+  function hum() { var id = {}; loud(); P.src = 'voice/ht7-bed.mp3?v=1'; P.volume = 1; tap = 1; hum.id = id; var p = P.play(); if (p && p.catch) p.catch(function (e) { log('tap sound: ' + e.name); if (hum.id !== id || tap !== 1) return; tap = 0; hum.no = true; if (document.querySelector('#work .wave')) work(true); }); if (!chime) { chime = 'voice/ht7-found.mp3?v=3'; fetch(chime).then(function (r) { return r.ok ? r.blob() : null; }).then(function (b) { if (b) chime = URL.createObjectURL(b); }).catch(function () {}); } sway(); }
+  function still(good) { if (tap !== 1) return; hum.id = 0; if (good && !mute) { tap = 2; P.src = chime; var p = P.play(); if (p && p.catch) p.catch(function () { tap = 0; }); } else { tap = 0; P.pause(); } }
+  /* The bars on the screen move with the sound: how loud it is, 25 times a second, for the opening and then one turn of the pulse. It spreads out from the middle. */
+  var OPEN = '004554433345544333279987766666655654444555444333333344333222221233265544333222222243333322221233255', TURN = '765443221232155434332110233298765433211222154434322110233298', going = 0;
+  function beat(t) { var i = Math.floor(t * 25); return i < 0 ? 0 : +(i < OPEN.length ? OPEN[i] : TURN[(i - OPEN.length) % TURN.length]) / 9; }
+  function sway() {
+    if (going || (window.matchMedia && matchMedia('(prefers-reduced-motion:reduce)').matches)) return;
+    going = requestAnimationFrame(function step() {
+      var w = document.querySelector('#work .wave'), t = tap === 1 ? P.currentTime : bed && C && C.state === 'running' ? C.currentTime - bed.t : -1; if (!w || (tap !== 1 && !bed)) { going = 0; if (w) { w.classList.remove('live'); } return; }
+      if (t > .02) { w.classList.add('live'); var b = w.children, m = (b.length - 1) / 2; for (var i = 0; i < b.length; i++) { var d = Math.abs(i - m), at = t - d * .016, k = Math.floor(at * 25) / 25, f = (at - k) * 25; b[i].style.transform = 'scaleY(' + (.14 + .86 * (beat(at) * (1 - f) + beat(at + .04) * f)).toFixed(3) + ')'; } }
+      going = requestAnimationFrame(step);
+    });
+  }
   function work(on, good) {
-    if (on) { if (bed || mute) return; loud(); wake(); if (!C) return; var b = bed = { g: C.createGain(), s: [] }, t = C.currentTime + .03; b.g.gain.value = busy ? .3 : T.on ? 1 : .7; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
+    if (on && tap === 1) { sway(); return; } if (on && !T.on && !bed && !mute && !hum.no) return hum(); if (!on) still(good);
+    if (on) { if (bed || mute) return; loud(); wake(); if (!C) return; var b = bed = { g: C.createGain(), s: [], t: C.currentTime + .03 }, t = b.t; sway(); b.g.gain.value = busy ? .3 : T.on ? 1 : .7; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
       once('ht7-sting', b.g, t).then(add).catch(function () {}); buffer('ht7-work').then(function (x) { if (bed !== b) return; var s = C.createBufferSource(); s.buffer = x; s.loop = true; s.loopStart = .06; s.loopEnd = 2.46; s.connect(b.g); s.start(Math.max(C.currentTime, t + 1.55), .06); add(s); }).catch(function () {}); return; }
     if (!bed || !C) { bed = null; return; } var o = bed; bed = null; off = Date.now(); if (good && !T.on) { var h = C.createGain(); h.gain.value = .7; h.connect(C.destination); once('ht7-found', h).catch(function () {}); } o.g.gain.cancelScheduledValues(C.currentTime); o.g.gain.setTargetAtTime(0, C.currentTime, .12); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, 700);
   }
@@ -75,7 +91,7 @@
     /* Sound on or off. This phone or computer remembers it. The agent's voice has its own Stop. */
     muted: function () { return mute; }, mute: function (m) { mute = m; try { localStorage.setItem('ht7-sound', m ? 'off' : 'on'); } catch (e) {} if (m) work(false); },
     /* Starts from a tap, which is what lets a phone play sound. */
-    start: function (heard) { T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-found', 'hi', 'kids', 'size', 'people', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
+    start: function (heard) { still(); P.pause(); tap = 0; T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-found', 'hi', 'kids', 'size', 'people', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
       if (!OWN) { T.ask(['hi'], heard); return; }
       /* Microphone first, then the hello, so the sound doesn't change halfway through a word. */
       quiet(); try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {} N.textContent = 'Allow the microphone, and we can talk.'; Q.load().catch(function (e) { log('ears: ' + e.message); }); var id = me, go = function () { if (id === me && T.on) { wake(); T.ask(['hi'], heard); } }; Q.mic(C).then(go, go); },
