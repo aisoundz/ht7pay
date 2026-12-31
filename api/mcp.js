@@ -50,7 +50,7 @@ const TOOLS = (ui) => [
 ];
 
 const say = (text, data, meta, bad) => ({ content: [{ type: 'text', text }], ...(data ? { structuredContent: data } : {}), ...(meta ? { _meta: meta } : {}), ...(bad ? { isError: true } : {}) });
-const NOTE = 'Practice only. No real money.', CONTROLS = AUTH.SITE + '/dashboard', homeOf = () => CONTROLS, noteOf = () => NOTE;
+const NOTE = 'Practice only. No real money.', homeOf = (who) => ((who && who.home) || AUTH.SITE) + '/dashboard', noteOf = () => NOTE;
 const OFF = (who) => `HT7 Pay is turned off, so nothing can be approved. Only the person can turn it back on, with the button on the HT7 Pay card or at ${homeOf(who)}.`;
 /* The exact thing, in the store's words, and its page. Only a link whose address fits the store's name is passed on. */
 const called = (item, product) => (product && product !== item ? `${item} (the store calls it "${product}")` : item);
@@ -210,7 +210,7 @@ async function call(key, who, ui, name, a) {
   }
   if (name === 'purchase_status') {
     if (!saved) return say('HT7 Pay has no saved records yet, so ask the person.');
-    const w = (await LEDGER.waiting(who))[0]; if (w) return say(`Still waiting for their answer: ${w.more ? w.item : called(w.item, w.info && w.info.product)} from ${w.store}, ${usd(w.total)}. They can tap Yes or No on the card or at ${CONTROLS}. ${NOTE}`);
+    const w = (await LEDGER.waiting(who))[0]; if (w) return say(`Still waiting for their answer: ${w.more ? w.item : called(w.item, w.info && w.info.product)} from ${w.store}, ${usd(w.total)}. They can tap Yes or No on the card or at ${homeOf(who)}. ${NOTE}`);
     const d = (await LEDGER.recent(who, 50)).find((r) => r.genuine && (r.kind === 'yes' || r.kind === 'no')); if (!d) return say('No answered purchases yet.');
     return say(`Their newest answer was ${d.kind}: ${called(d.item, d.product)} from ${d.store}, ${usd(d.total)}, order ${d.id}.${d.url ? ` Page: ${d.url}` : ''} ${NOTE}`);
   }
@@ -252,6 +252,7 @@ module.exports = async (req, res) => {
   if (t) try { who = await AUTH.whoIs(t.hash); if (who && t.app) who.app = t.app; } catch (e) { console.error('who', e.message); return send(503, { error: 'Try again in a minute' }); }
   if (!who && invite) return send(404, { error: 'Not found' });
   if (!who) { res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${own ? AUTH.BUILDS_SITE : AUTH.SITE}/.well-known/oauth-protected-resource/${builds && !own ? 'anisbuilds' : 'mcp'}", scope="practice"`); return send(401, { error: 'Sign in first' }); }
+  who.home = AUTH.homeFor(req);
   if (req.method === 'DELETE') return send(200, {}); if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(405, { error: 'POST only' }); }
   if (who.guest) { const now = Date.now(), h = (fast.get(who.hash) || []).filter((x) => now - x < 6e4); if (fast.size > 5000) fast.clear(); h.push(now); fast.set(who.hash, h); if (h.length > 90) return send(429, { error: 'Slow down' }); }
   const key = invite ? createHash('sha256').update('ht7pay-seal:' + invite).digest() : personKey(who), body = req.body;

@@ -1,6 +1,6 @@
 /* The person's dashboard: answer what's waiting, see receipts, set the daily limit, turn everything off or on.
    Agents can't open it. The only thing an agent can do here is turn HT7 Pay off, through its own tool. */
-const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, whoIs, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find } = require('../lib/find.js'), { right } = require('./ask.js'), SHOPUI = require('../lib/shopui.js'), EARLY = require('../lib/early.js'), GUESTS = require('../lib/guests.js');
+const { seal, open } = require('../lib/seal.js'), { homeFor, key, door, byInvite, whoIs, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find } = require('../lib/find.js'), { right } = require('./ask.js'), SHOPUI = require('../lib/shopui.js'), EARLY = require('../lib/early.js'), GUESTS = require('../lib/guests.js');
 /* Practice only. Nothing here can spend money. */
 const HOURS = 12, one = (v) => (typeof v === 'string' ? v : '');
 const dollars = (v) => (one(v).trim() ? Math.round(Number(one(v).replace(/[$,\s]/g, '')) * 100) : NaN);
@@ -21,7 +21,7 @@ module.exports = async (req, res) => {
   if (!LEDGER.on()) return html(503, DASH.plain('Your dashboard isn\'t on yet.', 'It starts working once saved records are connected.'));
   const post = req.method === 'POST', body = post && req.body && typeof req.body === 'object' ? req.body : {}, act = one(body.do), poll = !post && one((req.query || {}).live) === '1';
   /* The cookie is Lax so a person coming from ht7pay.com stays signed in. Nothing changes on a GET, and every POST has to come from this page. */
-  if (post && req.headers.origin !== SITE) return html(403, DASH.plain('That didn\'t come from this page.', 'Open your dashboard again and retry.'));
+  if (post && req.headers.origin !== homeFor(req)) return html(403, DASH.plain('That didn\'t come from this page.', 'Open your dashboard again and retry.'));
   if (act === 'in') { const w = byInvite(fromLink(one(body.invite))); if (!door(w)) return html(401, DASH.signIn('bad')); set(IN, seal(key('session'), { t: 'session', who: w.hash, x: Date.now() + HOURS * 36e5 }), HOURS * 3600); return go(); }
   const s = open(key('session'), get(IN), 'session'), who = s && !s.expired && !s.m ? await whoIs(s.who).catch((e) => { console.error('who', e.message); return 'down'; }) : null;
   if (who === 'down') return poll ? put(503, 'application/json', '{}') : html(503, DASH.plain('We can\'t reach your records.', 'Nothing can be approved while this is happening. Try again in a minute.'));

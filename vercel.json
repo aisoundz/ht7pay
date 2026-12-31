@@ -108,7 +108,7 @@
       "permanent": false
     },
     {
-      "source": "/:page(index.html|learn.html|money.html|widget.html|shop|dashboard|controls|try)",
+      "source": "/:page(index.html|learn.html|money.html|widget.html|try)",
       "has": [
         {
           "type": "host",
