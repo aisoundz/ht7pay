@@ -67,7 +67,7 @@ const c = require('crypto'), R = require('path').join(__dirname, '..') + '/';
   await L.stop(who, 'you');
   // controls page
   const SITE = 'https://ht7pay.vercel.app', P = (body, cookie, origin = SITE) => call(ctl, { body, headers: { origin, cookie } });
-  ok('locked without sign in', /Sign in to Practice/.test((await call(ctl, { method: 'GET' })).body)); ok('wrong link', (await P({ do: 'in', invite: 'z'.repeat(40) })).status === 401);
+  ok('locked without sign in', /Sign in to HT7 Pay/.test((await call(ctl, { method: 'GET' })).body)); ok('wrong link', (await P({ do: 'in', invite: 'z'.repeat(40) })).status === 401);
   let r = await P({ do: 'in', invite: 'https://ht7pay.vercel.app/connect/' + inv }); const ck = r.headers['set-cookie'].split(';')[0]; ok('sign in', r.status === 303 && /HttpOnly; Secure; SameSite=Strict/.test(r.headers['set-cookie']));
   ok('other site refused', (await P({ do: 'start' }, ck, 'https://evil.example')).status === 403 && (await L.state(who)).stopped); ok('no cookie refused', (await P({ do: 'start' })).status === 200 && (await L.state(who)).stopped);
   await P({ do: 'start' }, ck); ok('person turns it on', !(await L.state(who)).stopped); ok('then yes works', st(await tap(s)) === 'paid');
