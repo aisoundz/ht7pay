@@ -17,7 +17,7 @@
       It can't change their price, and it still doesn't rank them.
    8. There is no way to pay for real in here: no card, no bank, no wallet. */
 const { createHash, createHmac, randomBytes } = require('crypto');
-const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), CARD = require('../lib/card.js'), SHOP = require('../lib/shop.js'), { rank } = require('../lib/rank.js'), { wantsUsed, find, PICS } = require('../lib/find.js');
+const { sha, seal, open } = require('../lib/seal.js'), AUTH = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), GUESTS = require('../lib/guests.js'), CARD = require('../lib/card.js'), SHOP = require('../lib/shop.js'), { rank } = require('../lib/rank.js'), { wantsUsed, find, PICS } = require('../lib/find.js');
 const UI = 'ui://ht7pay/purchase-15.html', OLD_UI = ['ui://ht7pay/purchase-14.html', 'ui://ht7pay/purchase-13.html', 'ui://ht7pay/purchase-12.html', 'ui://ht7pay/purchase-11.html', 'ui://ht7pay/purchase-10.html', 'ui://ht7pay/purchase-9.html', 'ui://ht7pay/purchase-8.html', 'ui://ht7pay/purchase-7.html', 'ui://ht7pay/purchase-6.html', 'ui://ht7pay/purchase-5.html', 'ui://ht7pay/purchase-4.html', 'ui://ht7pay/purchase-3.html', 'ui://ht7pay/purchase-2.html', 'ui://ht7pay/purchase-1.html'], TOP_TAX = 0.11, VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 
 const usd = (c) => '$' + (c / 100).toLocaleString('en-US', { minimumFractionDigits: c % 100 ? 2 : 0, maximumFractionDigits: 2 });
@@ -83,6 +83,7 @@ async function decide(key, who, o, answer) {
   }
   if (answer !== 'yes') return say(`They said no to ${o.item}. Nothing was paid. ${NOTE}`, { state: 'no', ...base });
   const code = seal(key, { t: 'receipt', id, ...base, ...(shop && shop.site ? { site: shop.site } : {}), ...named, ...(o.info && o.info.by ? { by: o.info.by } : {}), ...(o.info && o.info.from ? { from: o.info.from } : {}), at: new Date().toISOString().slice(0, 16) + 'Z' });
+  await GUESTS.paid(who).catch(() => {});
   return say(`They said yes. Practice receipt ${id}: ${o.item} from ${o.store}, ${usd(o.total)}${partsSay(o.parts) ? ` (${partsSay(o.parts)})` : ''}. Their limit was ${usd(o.limit)}. ${NOTE} Do not say a real order was placed. Receipt code: ${code}`, { state: 'paid', id, ...base, ...(shop ? { shop } : {}), ...named, ...(facts ? { about: facts } : {}), code });
 }
 /* Only a real price gets a store check. A made-up store has nothing to link to. */
@@ -242,13 +243,16 @@ async function answer(key, who, sid, m) {
 
 /* Which agent is calling. Only used to show "last used" on the dashboard, never to decide anything. */
 const appOf = (n) => (/claude|anthropic/i.test(n) ? 'Claude' : /grok|xai/i.test(n) ? 'Grok' : /openai|chatgpt/i.test(n) ? 'ChatGPT' : /gemini|google/i.test(n) ? 'Gemini' : 'Another app');
+const fast = new Map();   // requests in the last minute, for each one-tap account
 module.exports = async (req, res) => {
   const send = (c, b) => { res.statusCode = c; res.setHeader('Cache-Control', 'no-store'); if (b === undefined) return res.end(); res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(b)); };
   if ((req.query || {}).m) return send(404, { error: 'Not found' });   // old Regular addresses
-  const invite = String((req.query || {}).key || ''), who = invite ? AUTH.door(AUTH.byInvite(invite)) : AUTH.byToken(req.headers.authorization);
+  const invite = String((req.query || {}).key || ''), t = invite ? null : AUTH.byToken(req.headers.authorization); let who = invite ? AUTH.door(AUTH.byInvite(invite)) : null;
+  if (t) try { who = await AUTH.whoIs(t.hash); if (who && t.app) who.app = t.app; } catch (e) { console.error('who', e.message); return send(503, { error: 'Try again in a minute' }); }
   if (!who && invite) return send(404, { error: 'Not found' });
   if (!who) { res.setHeader('WWW-Authenticate', `Bearer resource_metadata="${AUTH.SITE}/.well-known/oauth-protected-resource/mcp", scope="practice"`); return send(401, { error: 'Sign in first' }); }
   if (req.method === 'DELETE') return send(200, {}); if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return send(405, { error: 'POST only' }); }
+  if (who.guest) { const now = Date.now(), h = (fast.get(who.hash) || []).filter((x) => now - x < 6e4); if (fast.size > 5000) fast.clear(); h.push(now); fast.set(who.hash, h); if (h.length > 90) return send(429, { error: 'Slow down' }); }
   const key = invite ? createHash('sha256').update('ht7pay-seal:' + invite).digest() : personKey(who), body = req.body;
   if (!body || typeof body !== 'object') return send(400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
   const first = Array.isArray(body) ? body[0] : body;
@@ -256,7 +260,11 @@ module.exports = async (req, res) => {
     const p = first.params || {}, c = p.capabilities || {}, n = String((p.clientInfo || {}).name || ''), cards = !!((c.extensions || {})['io.modelcontextprotocol/ui'] || (c.experimental || {})['io.modelcontextprotocol/ui']) || (/claude|openai|chatgpt/i.test(n) && !/code/i.test(n));
     res.setHeader('Mcp-Session-Id', cards ? 'card' : seal(key, { t: 'text' })); if (LEDGER.on()) await LEDGER.seen(who, who.app || appOf(n)).catch(() => {}); console.log('connect', who.name, n.slice(0, 40), cards ? 'card' : 'text');
   }
+  /* A one-tap account has a set number of actions a day, so nobody can flood the stores or our records. */
+  const work = (Array.isArray(body) ? body.slice(0, 20) : [body]).filter((m) => m && m.method === 'tools/call').length;
+  if (who.guest && work) try { for (let i = 0; i < work; i++) if (!(await GUESTS.spend(who))) return send(200, { jsonrpc: '2.0', id: first && first.id != null ? first.id : null, result: say('That\'s all the practice for today. Nothing was paid. It opens again tomorrow.', { state: 'error', why: 'That\'s all the practice for today. It opens again tomorrow.' }, null, true) }); } catch (e) { console.error('guest', e.message); return send(503, { error: 'Try again in a minute' }); }
   const sid = req.headers['mcp-session-id'], out = []; for (const m of Array.isArray(body) ? body.slice(0, 20) : [body]) { const x = await answer(key, who, sid, m || {}); if (x) out.push(x); }
+  if (who.guest) await GUESTS.touch(who).catch(() => {});   // so nothing they made outlives the account
   return out.length ? send(200, Array.isArray(body) ? out : out[0]) : send(202);
 };
 module.exports.decide = (who, o, answer) => decide(personKey(who), who, o, answer);

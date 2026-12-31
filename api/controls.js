@@ -1,6 +1,6 @@
 /* The person's dashboard: answer what's waiting, see receipts, set the daily limit, turn everything off or on.
    Agents can't open it. The only thing an agent can do here is turn HT7 Pay off, through its own tool. */
-const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, byHash, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find } = require('../lib/find.js'), { right } = require('./ask.js'), SHOPUI = require('../lib/shopui.js'), EARLY = require('../lib/early.js');
+const { seal, open } = require('../lib/seal.js'), { SITE, key, door, byInvite, whoIs, fromLink } = require('../lib/auth.js'), LEDGER = require('../lib/ledger.js'), DASH = require('../lib/dash.js'), { decide, shop } = require('./mcp.js'), { PICS, find } = require('../lib/find.js'), { right } = require('./ask.js'), SHOPUI = require('../lib/shopui.js'), EARLY = require('../lib/early.js'), GUESTS = require('../lib/guests.js');
 /* Practice only. Nothing here can spend money. */
 const HOURS = 12, one = (v) => (typeof v === 'string' ? v : '');
 const dollars = (v) => (one(v).trim() ? Math.round(Number(one(v).replace(/[$,\s]/g, '')) * 100) : NaN);
@@ -23,7 +23,9 @@ module.exports = async (req, res) => {
   /* The cookie is Lax so a person coming from ht7pay.com stays signed in. Nothing changes on a GET, and every POST has to come from this page. */
   if (post && req.headers.origin !== SITE) return html(403, DASH.plain('That didn\'t come from this page.', 'Open your dashboard again and retry.'));
   if (act === 'in') { const w = byInvite(fromLink(one(body.invite))); if (!door(w)) return html(401, DASH.signIn('bad')); set(IN, seal(key('session'), { t: 'session', who: w.hash, x: Date.now() + HOURS * 36e5 }), HOURS * 3600); return go(); }
-  const s = open(key('session'), get(IN), 'session'), who = s && !s.expired && !s.m && door(byHash(s.who));
+  const s = open(key('session'), get(IN), 'session'), who = s && !s.expired && !s.m ? await whoIs(s.who).catch((e) => { console.error('who', e.message); return 'down'; }) : null;
+  if (who === 'down') return poll ? put(503, 'application/json', '{}') : html(503, DASH.plain('We can\'t reach your records.', 'Nothing can be approved while this is happening. Try again in a minute.'));
+  if (who && who.guest && store) return go('https://ht7pay.com/');   // the home page does the same, with its own limits
   const json = (o, c = 200) => put(c, 'application/json', JSON.stringify(o));
   if (!who && store && post) return json({}, 401);
   if (!who) return poll ? put(401, 'application/json', '{}') : html(200, DASH.signIn());
@@ -50,6 +52,8 @@ module.exports = async (req, res) => {
     if (post) {
       const tell = (m) => set(SAY, seal(key('session'), { t: 'flash', m, x: Date.now() + 6e4 }), 60);
       if (act === 'out') { set(IN, '', 0); return go(); }
+      if (act === 'erase' && who.guest) { await GUESTS.erase(who); set(IN, '', 0); return go('https://ht7pay.com/'); }
+      if (who.guest && !(await GUESTS.spend(who))) { tell('That\'s all the practice for today. It opens again tomorrow.'); return go(); }
       if (act === 'stop') await LEDGER.stop(who, 'you'); else if (act === 'start') await LEDGER.start(who);
       else if (act === 'let in' || act === 'remove') { if (!who.owner) tell('Only the owner can do that.'); else if (!(await EARLY.mark(EARLY.clean(one(body.email)), act))) tell('That person isn\'t on the list anymore.'); }
       else if (act === 'limit') { const n = dollars(body.limit); if (n >= 0 && n <= LEDGER.top(who)) await LEDGER.setLimit(who, n); else tell('That limit didn\'t work, so nothing changed. Use a number like ' + '$250, up to $10,000.'); }
@@ -63,7 +67,8 @@ module.exports = async (req, res) => {
       return go();
     }
     const d = await gather(who); if (poll) return put(200, 'application/json', JSON.stringify(DASH.bits(d)));
-    if (who.owner) d.early = await EARLY.all();
+    if (who.owner) [d.early, d.people] = await Promise.all([EARLY.all(), GUESTS.counts()]);
+    d.guest = !!who.guest;
     const f = open(key('session'), get(SAY), 'flash'); if (get(SAY)) set(SAY, '', 0); if (f && !f.expired) d.flash = f.m;
     html(200, DASH.page(d));
   } catch (e) { console.error('dashboard', e.message); poll ? put(503, 'application/json', '{}') : html(503, DASH.plain('We can\'t reach your records.', 'Nothing can be approved while this is happening. Try again in a minute.')); }
