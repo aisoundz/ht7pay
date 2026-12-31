@@ -3,7 +3,7 @@
    Limit of storing nothing: a single token can't be cancelled on its own. Turning the person off in lib/invites.js cancels all of theirs. */
 const { createHash, randomBytes } = require('crypto');
 const { seal, open } = require('../lib/seal.js'), { SITE, RESOURCE, BUILDS, door, key, byInvite, whoIs, fromLink } = require('../lib/auth.js'), GUESTS = require('../lib/guests.js');
-const { esc, page } = require('../lib/page.js');
+const { esc, page, buildsPage } = require('../lib/page.js');
 const HOUR = 36e5, used = new Map();
 const SIDE = { practice: { home: SITE, aud: RESOURCE, scope: 'practice', name: 'HT7 Pay' } };
 
@@ -29,7 +29,7 @@ module.exports = async (req, res) => {
   const op = one((req.query || {}).op), on = SIDE.practice, SCOPE = on.scope, body = req.body && typeof req.body === 'object' ? req.body : {};
   res.setHeader('Cache-Control', 'no-store');
   const json = (c, b) => { res.statusCode = c; res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(b)); };
-  const html = (c, t, inner) => { res.statusCode = c; res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'same-origin'); res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'"); res.end(page(t, inner)); };
+  const html = (c, t, inner, look = page) => { res.statusCode = c; res.setHeader('Content-Type', 'text/html; charset=utf-8'); res.setHeader('X-Frame-Options', 'DENY'); res.setHeader('Referrer-Policy', 'same-origin'); res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'"); res.end(look(t, inner)); };
   const go = (url) => { res.statusCode = 303; res.setHeader('Location', url); res.setHeader('Referrer-Policy', 'no-referrer'); res.end(); };
   const need = (m) => { if (req.method === m) return true; res.setHeader('Allow', m); json(405, { error: 'method_not_allowed' }); return false; };
 
@@ -65,7 +65,10 @@ module.exports = async (req, res) => {
     if (who) return go(back(r, { code: seal(key('code'), { t: 'code', n: randomBytes(9).toString('base64url'), who: who.hash, m: SCOPE, aud: r.aud, app: r.app, uri: r.uri, ch: r.challenge, cl: r.client, x: Date.now() + 6e4 }) }, on));
     const keep = Object.entries({ response_type: 'code', client_id: r.client, redirect_uri: r.uri, state: r.state, code_challenge: r.challenge, code_challenge_method: 'S256', resource: r.aud }).map(([n, v]) => `<input type="hidden" name="${n}" value="${esc(v)}">`).join(''), easy = me || GUESTS.open(), no = why ? `<p class="no" id="no" role="alert">${why}</p>` : '';
     const byLink = `<form method="post" action="/oauth/authorize">${keep}<label>Your private HT7 Pay link<input type="password" name="invite" autocomplete="off" required${easy ? '' : ' autofocus'}${link ? ' aria-describedby="no" aria-invalid="true"' : ''}></label>${link ? no : ''}<button${easy ? ' class="off"' : ''}>Connect with my link</button></form>`;
-    return html(post ? (link ? 401 : 403) : 200, r.builds ? 'Connect AnisBuilds' : 'Connect HT7 Pay', `<h1>Connect ${r.builds ? 'AnisBuilds' : on.name} to ${r.app}?</h1><p>${r.app} will be able to ${r.builds ? 'find AnisBuilds lessons, send a script to your teleprompter, and run HT7 Pay practice purchases' : 'run practice purchases'} with you. No real money, and no card or bank is connected.</p>
+    if (r.builds) return html(post ? (link ? 401 : 403) : 200, 'Connect AnisBuilds', `<h1>Connect AnisBuilds to ${r.app}?</h1><p>Then you can ask ${r.app} for these, right in the chat:</p>
+<ul><li><b>Lessons</b>One-minute lessons on chips, AI and payments</li><li><b>Teleprompter</b>Write a script and open it on your phone</li><li><b>HT7 Pay</b>Practice shopping with an agent. No real money</li></ul>
+${easy ? `<form method="post" action="/oauth/authorize">${keep}${tap ? no : ''}<button name="do" value="connect">Connect to ${r.app}</button></form><p class="small">Free. No name, email or password, and no card or bank is connected.</p>` : byLink}<p class="small">Didn't ask for this? Close the page and nothing happens. <a href="https://ht7pay.com/privacy.html">Privacy</a></p>`, buildsPage);
+    return html(post ? (link ? 401 : 403) : 200, 'Connect HT7 Pay', `<h1>Connect ${on.name} to ${r.app}?</h1><p>${r.app} will be able to run practice purchases with you. No real money, and no card or bank is connected.</p>
 ${easy ? `<form method="post" action="/oauth/authorize">${keep}${tap ? no : ''}<button name="do" value="connect">Connect to ${r.app}</button></form><p class="small">${me && !me.guest ? 'You\'re signed in, so this uses your own limit and receipts.' : me ? 'This uses the same limit and receipts as your other agents.' : 'You get your own practice account. No name, email or password.'}</p>${me ? '' : `<details${link ? ' open' : ''}><summary>I have a private link</summary>${byLink}</details>`}` : byLink}<p class="small">Didn't ask for this? Close the page and nothing happens. <a href="https://ht7pay.com/privacy.html">Privacy</a></p>`);
   }
 
