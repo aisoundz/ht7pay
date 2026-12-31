@@ -68,7 +68,7 @@
   var shot = function (o, k) { return '<span class="shot" style="display:grid">' + (safe(o.img) ? '<img alt="" referrerpolicy="no-referrer" src="' + esc(o.img) + '">' : '<span>' + esc(o.product) + '</span>') + (k ? '<span class="num" aria-hidden="true">' + k + '</span>' : '') + '</span>'; };
   var info = function (o, of) { return '<p class="of">' + of + '</p><h3>' + esc(o.product) + '</h3><p class="tot">' + cash(o.total) + '</p><p class="why">' + parts(o) + '</p>' + (o.notes || []).map(function (n) { return '<p class="warn">' + esc(n) + '</p>'; }).join(''); };
   var parts = function (o) { var p = o.parts || {}; return (typeof p.item === 'number' ? cash(p.item) + ' + ' + cash(p.tax || 0) + (p.est ? ' estimated tax' : ' tax') + (p.ship ? ' + ' + cash(p.ship) + ' shipping' : ', free shipping') : 'Shipping and tax included'); };
-  var site = function (o) { return safe(o.url) ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(o.url) + '" aria-label="See ' + esc(o.product) + ' at ' + esc(o.site) + '">See it at ' + esc(o.site) + '</a>' : ''; };
+  var site = function (o) { return safe(o.url) ? '<a target="_blank" rel="noopener noreferrer" href="' + esc(o.url) + '" aria-label="See ' + esc(o.product) + ' at ' + esc(o.site) + '"><span class="at">See it at&nbsp;</span>' + esc(o.site) + '</a>' : ''; };
   function shelf(keep) {
     var one = S.picks.length === 1, p = S.picks[0], y = scrollY, n = chosen().length, h;
     if (one) h = '<h1>' + (p.options.length > 1 ? (S.any ? 'Here are ' + p.options.length + ' ideas. Number 1 is my pick.' : 'I found ' + p.options.length + '. Number 1 is my pick.') : 'I found one that fits.') + '</h1><p class="lead">' + esc(p.options[p.at].why) + '</p><div class="grid one">' + p.options.map(function (o, i) { return '<div class="card"><button type="button" class="pickme" data-at="' + i + '" aria-pressed="' + (i === p.at) + '">' + shot(o, i + 1) + info(o, (o.idea ? esc(o.idea) + ' from ' : '') + esc(o.store)) + '</button><div class="foot">' + site(o) + '</div></div>'; }).join('') + '</div>';
@@ -111,7 +111,7 @@
   }
   $('ask').onsubmit = function (e) { e.preventDefault(); T.end(); ask($('say').value); }; if (T.can) { $('talk').hidden = false; $('talk').onclick = function () { $('heard').textContent = ''; T.start(ask); }; }
   document.addEventListener('keydown', function (e) { if (T.on && e.target.tagName === 'INPUT' && e.target.id !== 'type') T.end(); });
-  [].forEach.call(document.querySelectorAll('.try button'), function (b) { b.onclick = function () { $('say').value = b.textContent; ask(b.textContent); }; });
+  [].forEach.call(document.querySelectorAll('.try button'), function (b) { b.onclick = function () { var t = b.getAttribute('data-say'); $('say').value = t; ask(t); }; });
   $('more').onclick = function () { if (S) fresh(); };
   /* From anywhere, straight to the email box. */
   function join(e) { e.preventDefault(); if (S) fresh(); $('early').scrollIntoView(); var m = $('join').email; if (!$('join').hidden) m.focus({ preventScroll: true }); }
