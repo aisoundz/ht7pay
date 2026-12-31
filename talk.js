@@ -15,10 +15,12 @@
   var bed = null, off = 0;
   function duck() { if (bed) bed.g.gain.setTargetAtTime(busy ? .3 : 1, C.currentTime, .08); }
   function once(k, g, at) { return buffer(k).then(function (b) { var s = C.createBufferSource(); s.buffer = b; s.connect(g); s.start(at || 0); return s; }); }
-  function work(on) {
-    if (on) { if (bed || !T.on || !C) return; var b = bed = { g: C.createGain(), s: [] }, t = C.currentTime + .03; b.g.gain.value = busy ? .3 : 1; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
+  var mute = false; try { mute = localStorage.getItem('ht7-sound') === 'off'; } catch (e) {}
+  /* Plays however they asked: a tap on a suggestion, typing or talking. good = it came back with something. */
+  function work(on, good) {
+    if (on) { if (bed || mute) return; wake(); if (!C) return; var b = bed = { g: C.createGain(), s: [] }, t = C.currentTime + .03; b.g.gain.value = busy ? .3 : T.on ? 1 : .7; b.g.connect(C.destination); var add = function (s) { if (bed === b) b.s.push(s); else try { s.stop(); } catch (e) {} };
       once('ht7-sting', b.g, t).then(add).catch(function () {}); buffer('ht7-work').then(function (x) { if (bed !== b) return; var s = C.createBufferSource(); s.buffer = x; s.loop = true; s.loopStart = .06; s.loopEnd = 2.46; s.connect(b.g); s.start(Math.max(C.currentTime, t + 1.55), .06); add(s); }).catch(function () {}); return; }
-    if (!bed) return; var o = bed; bed = null; off = Date.now(); o.g.gain.cancelScheduledValues(C.currentTime); o.g.gain.setTargetAtTime(0, C.currentTime, .12); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, 700);
+    if (!bed) return; var o = bed; bed = null; off = Date.now(); if (good && !T.on) { var h = C.createGain(); h.gain.value = .7; h.connect(C.destination); once('ht7-found', h).catch(function () {}); } o.g.gain.cancelScheduledValues(C.currentTime); o.g.gain.setTargetAtTime(0, C.currentTime, .12); setTimeout(function () { o.s.forEach(function (s) { try { s.stop(); } catch (e) {} }); o.g.disconnect(); }, 700);
   }
   A.preload = 'auto'; var url = function (k) { return got[k] || 'voice/' + k + '.mp3?v=3'; };
   /* Common lines are fetched as soon as someone talks, so there is no gap. */
@@ -68,13 +70,15 @@
   }
   var T = {
     on: false, can: V.can || OWN, work: work,
+    /* Sound on or off. This phone or computer remembers it. The agent's voice has its own Stop. */
+    muted: function () { return mute; }, mute: function (m) { mute = m; try { localStorage.setItem('ht7-sound', m ? 'off' : 'on'); } catch (e) {} if (m) work(false); },
     /* Starts from a tap, which is what lets a phone play sound. */
     start: function (heard) { T.on = true; wake(); box(false); if (!C) OWN = false; if (IOS && !OWN) prime(function () {}); D.hidden = false; document.body.classList.add('talking'); warm(['ht7-sting', 'ht7-work', 'ht7-found', 'hi', 'kids', 'size', 'people', 'most', 'mostall', 'look', 'still', 'one', 'two', 'three', 'plan', 'want', 'wantall', 'tap', 'second', 'huh', 'again', 'cheap', 'swap', 'out']);
       if (!OWN) { T.ask(['hi'], heard); return; }
       /* Microphone first, then the hello, so the sound doesn't change halfway through a word. */
       quiet(); try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch (e) {} N.textContent = 'Allow the microphone, and we can talk.'; Q.load().catch(function (e) { log('ears: ' + e.message); }); var id = me, go = function () { if (id === me && T.on) { wake(); T.ask(['hi'], heard); } }; Q.mic(C).then(go, go); },
     /* Says it, then listens for the answer. */
-    ask: function (a, heard) { if (!T.on) return; quiet(); then = heard; var id = me, on = !!bed || Date.now() - off < 400; work(false); if (!on || !C || !/^(one|two|three|plan|events|paid|cover|wait|short|jobplan)$/.test(a[0])) return play(a, listen); once('ht7-found', C.destination).catch(function () {}); setTimeout(function () { if (id === me) play(a, listen); }, 420); },
+    ask: function (a, heard) { if (!T.on) return; quiet(); then = heard; var id = me, on = !!bed || Date.now() - off < 400; work(false); if (!on || !C || mute || !/^(one|two|three|plan|events|paid|cover|wait|short|jobplan)$/.test(a[0])) return play(a, listen); once('ht7-found', C.destination).catch(function () {}); setTimeout(function () { if (id === me) play(a, listen); }, 420); },
     /* Says it and doesn't listen. */
     say: function (a) { if (!T.on) return; quiet(); then = null; play(a, function () {}); },
     also: function (a) { if (!T.on || busy) return; play(a, function () {}); },
@@ -85,7 +89,7 @@
   I.onfocus = function () { if (ear) deaf(); if (!busy) state(''); };
   F.onsubmit = function (e) { e.preventDefault(); var v = I.value.trim(), f = then; if (!v || !f) return; wake(); quiet(); I.blur(); box(false); N.textContent = '\u201c' + v + '\u201d'; f(v); };
   B.onclick = function () { wake(); if (busy) { quiet(); if (then) listen(); return; } if (ear) { ear.done(); return; } if (then) { quiet(); listen(); } };
-  $('hang').onclick = T.end; document.addEventListener('visibilitychange', function () { if (document.hidden && T.on) { work(false); quiet(); if (OWN) Q.close(); } });
+  $('hang').onclick = T.end; document.addEventListener('visibilitychange', function () { if (!document.hidden) return; work(false); if (T.on) { quiet(); if (OWN) Q.close(); } });
   /* What they said about the picks. Common answers are read right here; anything else goes to the agent. */
   T.read = function (t, many) {
     t = ' ' + t.toLowerCase().replace(/\u2019/g, "'").replace(/[^a-z0-9$' ]/g, ' ').replace(/\s+/g, ' ').trim() + ' '; var has = function (r) { return r.test(t); }, short = t.trim().split(' ').length < 8;
