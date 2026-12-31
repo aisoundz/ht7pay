@@ -119,7 +119,7 @@
       "permanent": false
     },
     {
-      "source": "/favicon.:ext(svg|ico)",
+      "source": "/favicon.svg",
       "has": [
         {
           "type": "host",
@@ -127,6 +127,17 @@
         }
       ],
       "destination": "/anisbuilds.svg",
+      "permanent": false
+    },
+    {
+      "source": "/favicon.ico",
+      "has": [
+        {
+          "type": "host",
+          "value": "connect.anisbuilds.com"
+        }
+      ],
+      "destination": "/anisbuilds.ico",
       "permanent": false
     },
     {
