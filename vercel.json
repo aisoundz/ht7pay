@@ -21,6 +21,9 @@
     "api/ask.js": {
       "maxDuration": 30
     },
+    "api/city.js": {
+      "maxDuration": 10
+    },
     "api/early.js": {
       "maxDuration": 10
     }
